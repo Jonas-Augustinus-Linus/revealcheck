@@ -77,3 +77,15 @@ test('inactive package cannot be reported as live',async()=>{
   assert.ok(pending.pending)
   await assert.rejects(packageStatus(async()=>reply('{}')))
 })
+
+test('recorded gnodev replacement and one-time reveal',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const read=name=>readFileSync(new URL('../examples/gnodev/'+name,import.meta.url),'utf8')
+  const records=read('receipts.txt').trim().split('\n').map(row=>parseProof(row,{...context,chain:'dev'}))
+  const [a,b]=await Promise.all(['A','B'].map(letter=>inspect(read('vote-'+letter+'.json'))))
+  assert.equal(compare(a,records[0]),'match')
+  assert.equal(compare(a,records[1]),'different')
+  assert.equal(compare(b,records[1]),'match')
+  assert.ok(!records[1].opened && records[2].opened)
+  assert.equal(records[1].hash,records[2].hash)
+})

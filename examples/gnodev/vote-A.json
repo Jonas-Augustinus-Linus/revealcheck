@@ -1,0 +1,10 @@
+{
+  "format": "revealcheck/v1",
+  "chain": "dev",
+  "realm": "gno.land/r/g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr/revealcheck/v1",
+  "poll": 1,
+  "voter": "g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr",
+  "choice": "no",
+  "salt": "71de9b95c62897fb824e326e456abc19772982397c456e91c8e9d3e46030d650",
+  "hash": "6076f531d1a0a7dbb55f140a8fb40aa76e4801ce01b41003ce082e49129890de"
+}

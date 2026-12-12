@@ -1,0 +1,27 @@
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Compare files and validate public records
+        run: |
+          node --version
+          npm test
+      - name: Test the realm with Gno v1.8.1
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 https://github.com/gnolang/gno/releases/download/v1.8.1/gno_linux_amd64 -o gno
+          echo "8fd0cb38dee165891aceeb225c65d97d5ffdb4424109854472f07e45e4175d92  gno" | sha256sum -c
+          chmod +x gno
+          curl -fsSL --retry 3 https://codeload.github.com/gnolang/gno/tar.gz/refs/tags/v1.8.1 -o src.tar.gz
+          tar xzf src.tar.gz
+          export GNOROOT="$RUNNER_TEMP/gno-1.8.1"
+          cd "$GITHUB_WORKSPACE/realm"
+          "$RUNNER_TEMP/gno" fmt -diff .
+          "$RUNNER_TEMP/gno" lint .
+          "$RUNNER_TEMP/gno" test -v .
