@@ -30,7 +30,7 @@ The local run accepted B at block 85. A stale revision, opening A after replacem
 | Package transaction | Height `1800764` · hash `m/Zh3rG9EosZdCN9AXzUtrYnkiC2Hqn0EVvdm/BnG5o=` |
 | Mainnet | No mainnet deployment yet |
 
-The testnet accepted the package on December 12, 2026. Its initial state was `inert`, awaiting an approver. While pending, the realm page can return 404. Open **New ballot → Check Onyx activation** for a fresh registry read. Only a live package can accept votes. Demo and manual verification work without a live realm.
+The testnet accepted the package on December 12, 2026. Its initial state was `inert`, awaiting an approver. While pending, the realm page can return 404. Open **New ballot → Check Onyx activation** for a fresh registry read. It checks the chain ID and sync status before requesting package metadata at a recent block. Conflicting fresh answers leave the status unconfirmed. Only a live package can accept votes. Demo and manual verification work without a live realm.
 
 ```sh
 # Read-only check with gnokey
@@ -80,4 +80,4 @@ For local signing, use the `dev` chain and a development key. Local commitments 
 
 **한국어 안내** · 체험하기에서 수정 취소, 수정 성공, 조회 불가를 선택해 결과를 비교하세요. 파일 검증에서 해시를 직접 입력하면 네트워크 조회 없이 확인할 수 있습니다. 선택과 비밀값은 실제 공개 시점까지 공유하지 마세요. 투표 준비에서 Onyx 활성화 여부를 조회할 수 있습니다.
 
-Manrope is bundled under the [SIL Open Font License](docs/manrope-license.txt).
+RC Local UI is a subset of Pretendard 1.3.9, bundled under the [SIL Open Font License](docs/ui-license.txt). No fonts are loaded from third-party servers.

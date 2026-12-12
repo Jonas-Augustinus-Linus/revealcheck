@@ -72,12 +72,54 @@ test('fresh records, one provider unavailable, both stale and conflicting record
   await assert.rejects(lookup(1,voter,rpc({value:proof.replace('233','220')})))
   await assert.rejects(lookup(1,'bad',rpc()))
 })
-test('inactive package cannot be reported as live',async()=>{
-  const pending=await packageStatus(async()=>reply(JSON.stringify({path:REALM,status:'inert',pending:true})))
-  assert.ok(pending.pending)
-  const enabled=await packageStatus(async()=>reply(JSON.stringify({path:REALM,status:'live'})))
-  assert.equal(enabled.pending,false)
-  await assert.rejects(packageStatus(async()=>reply('{}')))
+const active={path:REALM,status:'live',height:1800764}
+const parked={...active,status:'inert',pending:true}
+const registry=(one={},two=one,requests=[])=>async (url,init)=>{
+  const {origin,pathname,searchParams}=new URL(url)
+  requests.push({origin,pathname,searchParams,init})
+  const opts=origin.includes('onbloc')?one:two
+  if(opts.down)throw Error('offline')
+  if(pathname==='/status')return {ok:true,json:async()=>({result:{
+    node_info:{network:opts.chain||'onyx-1'},
+    sync_info:{latest_block_height:'1801437',latest_block_time:new Date(Date.now()-(opts.age||0)).toISOString(),catching_up:!!opts.syncing}
+  }})}
+  const ResponseBase={Data:btoa(JSON.stringify(opts.meta||active)),Error:opts.error||null}
+  return {ok:!opts.httpError,json:async()=>({error:opts.rpcError,result:{response:{ResponseBase,Height:opts.height||'0'}}})}
+}
+test('activation uses only the public realm path at a fresh Onyx height',async()=>{
+  const requests=[]
+  assert.deepEqual(await packageStatus(registry({},{},requests)),{pending:false,height:active.height})
+  assert.equal(requests.length,4)
+  for(const {pathname,searchParams,init} of requests) {
+    assert.equal(init.credentials,'omit')
+    assert.equal(init.referrerPolicy,'no-referrer')
+    assert.equal(init.cache,'no-store')
+    assert.equal(init.redirect,'error')
+    assert.deepEqual([...searchParams],pathname==='/status'?[]:[
+      ['path','"vm/qpkgmeta_json"'],['data','0x'+Buffer.from(REALM).toString('hex')],['height','1801437']
+    ])
+  }
+})
+test('inert packages and live packages with parked replacements remain pending',async()=>{
+  for(const meta of [parked,{...active,pending:true}]) {
+    assert.deepEqual(await packageStatus(registry({meta},{down:true})),{pending:true,height:active.height})
+  }
+})
+test('activation ignores unavailable providers and rejects stale, unsynced or invalid replies',async()=>{
+  for(const opts of [{age:90000},{age:-30000},{syncing:true},{chain:'dev'},{down:true},{height:'1800000'},
+    {httpError:true},{rpcError:{code:-1}},{error:{message:'query failed'}},{meta:{}},
+    {meta:{...active,path:REALM+'2'}},{meta:{...active,height:1802000}},{meta:{...active,pending:'false'}}]) {
+    await assert.rejects(packageStatus(registry(opts)))
+    assert.ok((await packageStatus(registry(opts,{meta:parked}))).pending)
+  }
+})
+test('conflicting fresh package records or an absent path cannot confirm activation',async()=>{
+  const absent={path:REALM,status:'absent'}
+  await assert.rejects(packageStatus(registry({meta:absent})))
+  for(const meta of [parked,absent,{...active,pending:true},{...active,height:1800765}]) {
+    await assert.rejects(packageStatus(registry({},{meta})))
+    await assert.rejects(packageStatus(registry({meta},{})))
+  }
 })
 
 test('recorded gnodev replacement and one-time reveal',async()=>{

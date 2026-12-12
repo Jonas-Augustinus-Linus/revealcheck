@@ -1,28 +1,45 @@
 <!DOCTYPE html>
 <html lang="en">
+<!-- insane-design: toss (2026-12-12) -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://onyx.rpc.onbloc.xyz https://rpc.onyx.testnets.gno.land; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; media-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src https://onyx.rpc.onbloc.xyz https://rpc.onyx.testnets.gno.land; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta name="description" content="Compare sealed vote backups with a public commitment in your browser. Find the file that matches before revealing on Gno.land.">
-<link rel="icon" href="mark.svg"><link rel="stylesheet" href="style.css">
+<link rel="preload" href="ui.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="mark.svg?v=2"><link rel="stylesheet" href="style.css?v=2">
 <title>RevealCheck · Sealed ballot verifier</title>
 </head>
 <body>
 <header><div class="container bar">
-<a class="brand" href="./"><img alt="" src="mark.svg" width="36" height="36">RevealCheck</a>
+<a class="brand" href="./"><img alt="" src="mark.svg?v=2" width="36" height="36">RevealCheck</a>
 <nav id="tabs"></nav>
 <div class="tools">
 <button id="help" class="text-button"></button>
 <a href="https://github.com/Jonas-Augustinus-Linus/revealcheck" target="_blank" rel="noopener noreferrer" aria-label="GitHub" class="square"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><path d="M12 .8a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.2c-3.2.71-3.88-1.35-3.88-1.35-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.15.08 1.76 1.2 1.76 1.2 1.02 1.75 2.68 1.24 3.34.95.1-.75.41-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.46-2.29 1.19-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a10.84 10.84 0 0 1 5.75 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.23 2.76.12 3.05.74.8 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.68.42.36.78 1.06.78 2.14v3.19c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .8Z"/></svg></a>
 <button class="square" id="lang"></button></div>
 </div></header>
-<main class="container">
-<section class="hero"><div><div class="eyebrow" id="kicker"></div><h1 id="headline"></h1><p id="subhead"></p></div><img src="stack.svg" alt="" width="305" height="137"></section>
-<div id="panel"><noscript>Enable JavaScript to compare backups on this device.</noscript></div>
-<footer><span id="privacy"></span><button id="explain" class="link"></button></footer>
-</main><dialog id="dialog"><div id="content"></div></dialog>
-<script type="module" src="app.js"></script>
+<main>
+<section class="hero" aria-labelledby="headline">
+  <div class="container intro">
+    <div class="title">
+      <div id="kicker"></div>
+      <h1 id="headline" tabindex="-1"></h1>
+      <p id="subhead"></p>
+      <div id="actions">
+        <button class="primary" id="use"></button>
+        <button class="video" id="watch"></button>
+      </div>
+    </div>
+    <div class="scene" aria-hidden="true">
+      <img src="ballot.webp" alt="" width="1203" height="827" fetchpriority="high">
+    </div>
+  </div>
+</section>
+<div id="panel" class="container"><noscript>Enable JavaScript to compare backups on this device.</noscript></div>
+<footer class="container"><span id="privacy"></span><button id="explain" class="link"></button></footer>
+</main><dialog id="dialog" aria-labelledby="dialogTitle"><div id="content"></div></dialog>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

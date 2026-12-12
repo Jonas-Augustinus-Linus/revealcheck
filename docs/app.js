@@ -1,5 +1,5 @@
 import {REALM, FORMAT, prepare, inspect, canonical, sha, compare, hex, address, pollId} from './core.js'
-import {lookup,packageStatus} from './network.js'
+import {lookup,packageStatus} from './network.js?v=2'
 import {voter, samples} from './samples.js'
 
 const $ = id => document.getElementById(id)
@@ -17,6 +17,10 @@ const art = {
   up:'M12 16V3m-5 5 5-5 5 5M4 15v6h16v-6', info:'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20M12 11v5m0-9v.2',
   copy:'M9 8h11v13H9zM5 16H3V3h11v2', cube:'M12 2 2 7v10l10 5 10-5V7L12 2M2 7l10 5 10-5m-10 5v10',
   no:'M5 12h14', shield:'M12 2 4 5v7q0 6 8 10 8-4 8-10V5zM8 12l3 3 5-6', clock:'M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20M12 7v5l3 2',
+  globe:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20',
+  sliders:'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
+  video:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M10 8l6 4-6 4z',
+  files:'M7 2h8l5 5v12H7zM15 2v6h5M3 6v16h13',
   play:'M6 4v16l13-8z', error:'M12 3 1 21h22L12 3M12 9v4m0 4v.1'
 }
 const icon = (k,n=18) => '<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+art[k]+'"/></svg>'
@@ -38,11 +42,19 @@ function reason(kind) {
 }
 
 function dialog(title,body) {
-  $('content').innerHTML='<div class="heading"><h2>'+title+'</h2><button id="close" aria-label="'+t('Close','닫기')+'" class="square">'+icon('cross')+'</button></div>'+body
+  $('content').innerHTML='<div class="heading"><h2 id="dialogTitle">'+title+'</h2><button id="close" aria-label="'+t('Close','닫기')+'" class="square">'+icon('cross')+'</button></div>'+body
   $('close').onclick=()=>$('dialog').close()
   $('dialog').showModal()
 }
-$('dialog').onclose=()=>{$('content').textContent=''}
+$('dialog').onclose=()=>{
+  $('content').querySelector('video')?.pause()
+  $('content').textContent=''
+  $('dialog').classList.remove('cinema')
+}
+$('watch').onclick=()=>{
+  $('dialog').classList.add('cinema')
+  dialog(t('RevealCheck walkthrough','RevealCheck 사용 영상'),'<video controls autoplay playsinline src="demo.mp4?v=2" aria-label="'+t('Walkthrough with English captions','영어 자막이 있는 사용 영상')+'"></video>')
+}
 function guide() {
   dialog(t('How verification works','검증 방법'),`
   <h3>${t('1. Find your public record','1. 공개된 기록을 확인하세요')}</h3>
@@ -94,11 +106,19 @@ function show(next) {
   const demo=mode==='demo', check=mode==='verify'
   document.documentElement.lang=ko?'ko':'en'
   $('help').innerHTML=icon('book',17)+t('Guide','사용법')
-  $('lang').textContent=ko?'EN':'한국어'
+  document.body.dataset.view=mode
+  document.title='RevealCheck · '+t('Sealed ballot verifier','비밀투표 백업 검증')
+  $('lang').innerHTML=icon('globe',16)+(ko?'EN':'한국어')
+  $('lang').setAttribute('aria-label', t('한국어로 변경','Switch to English'))
+  $('tabs').setAttribute('aria-label', t('Tools','메뉴'))
   $('tabs').innerHTML=[['demo',t('Demo','체험하기')],['verify',t('Verify files','파일 검증')],['new',t('New ballot','투표 준비')]].map(([k,label])=>'<button data-mode="'+k+'" aria-pressed="'+(k===mode)+'">'+label+'</button>').join('')
-  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(mode!==b.dataset.mode)show(b.dataset.mode)})
-  $('kicker').innerHTML='<span></span>'+t('Gno.land  /  Sealed ballots','Gno.land  /  비밀투표')
-  $('headline').textContent=demo?t('Which backup matches?','어느 백업이 맞을까요?'):check?t('Verify your backups','내 백업 검증하기'):t('Prepare a sealed vote','비밀투표 준비하기')
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{if(mode!==b.dataset.mode){show(b.dataset.mode);$('headline').focus({preventScroll:true})}})
+  $('kicker').innerHTML=icon('shield',18)+t('Gno.land · Sealed ballots','Gno.land · 비밀투표')
+  $('actions').hidden=!demo
+  $('use').innerHTML=t('Verify my files','내 파일 검증하기')+icon('arrow',20)
+  $('watch').innerHTML=icon('video',20)+t('Watch demo','시연 영상')
+  $('use').onclick=()=>{show('verify');$('headline').focus({preventScroll:true});window.scrollTo(0,0)}
+  $('headline').innerHTML=demo?t('Which backup <span>matches?</span>','어느 백업이 <span>맞을까요?</span>'):check?t('Verify your backups','내 백업 검증하기'):t('Prepare a sealed vote','비밀투표 준비하기')
   $('subhead').textContent=demo?t('You changed your vote. Find the right file before you reveal it.','투표를 바꾸고 남은 두 파일 중 최종 제출과 일치하는 백업을 찾으세요.'):check?t('Compare private files with a public commitment, right in your browser.','백업 파일을 공개된 해시와 내 브라우저 안에서 비교하세요.'):t('Save a private backup before signing your Onyx commitment.','Onyx에서 서명하기 전에 개인 백업 파일을 먼저 저장하세요.')
   $('privacy').innerHTML=icon('lock',15)+t('Files stay on your device','파일은 이 기기 안에서만 처리됩니다')
   $('explain').innerHTML=t('How it works','검증 원리')+icon('more',14)
@@ -111,32 +131,32 @@ function demoView() {
   rows=fixtures
   ref=scenario===2?null:{hash:fixtures[scenario].file.hash,context:fixtures[0].file.context}
   $('panel').innerHTML=`
-  <div class="scenario"><b>${icon('play',16)}${t('Try a scenario','상황 선택')}</b><div class="pills">
+  <div class="scenario"><b id="choose">${icon('sliders',19)}${t('Try a scenario','상황 선택')}</b><div role="group" aria-labelledby="choose" class="pills">
     ${[t('Update cancelled','수정 취소'),t('Vote updated','수정 성공'),t('Record unavailable','조회 불가')].map((txt,i)=>'<button aria-pressed="'+(i===scenario)+'" data-i="'+i+'">'+txt+'</button>').join('')}
   </div></div>
   <div class="grid">
-  <section class="record">
+  <section class="record card">
     <div class="heading"><h2>${icon('cube',22)}${t('Public record','공개 기록')}</h2><span class="example">${t('Simulation','모의실험')}</span></div>
+    <div class="question">
     <div class="eyebrow">${t('Poll 01','투표 01')}</div>
     <h3>${t('Extend library hours?','도서관 운영 시간을 연장할까요?')}</h3>
     <div class="voter">${t('Voter','투표자')} <code>${cut(voter)}</code></div>
+    </div>
     <div class="stamp">
     <div class="heading"><span>${t('Current commitment','현재 등록된 해시')}</span><b>${ref?'R0'+(scenario+1):'—'}</b></div>
     ${ref?fingerprint(ref.hash)+'<div class="heading"><code>'+cut(ref.hash)+'</code>'+copyButton('copy')+'</div>':'<p>'+reason('unknown')+'</p>'}
     </div>
   </section>
-  <section class="card results"><div class="heading"><h2>${t('Backup files','백업 파일')} <small>2</small></h2><button class="link" id="download">${icon('down',16)}${t('Samples','예시 파일')}</button></div>
+  <section class="card results"><div class="heading"><h2>${icon('files',22)}${t('Backup files','백업 파일')} <small>2</small></h2><button class="link" id="download">${icon('down',16)}${t('Samples','예시 파일')}</button></div>
   <div id="list" aria-live="polite"></div>
-  <div class="summary">${icon(ref?'check':'clock',20)}<div>${[
+  <div class="summary" role="status"><span>${icon(ref?'check':'clock',16)}</span><div>${[
     t('<strong>Use A.</strong> B was saved, but the signature was cancelled.','<strong>A가 맞습니다.</strong> B는 저장했지만 서명을 취소했습니다.'),
     t('<strong>Use B.</strong> Your second vote replaced the first one.','<strong>B가 맞습니다.</strong> 두 번째 투표가 첫 번째 표를 대체했습니다.'),
     t('<strong>Keep both.</strong> There is no current record to compare.','<strong>둘 다 보관하세요.</strong> 비교할 최신 기록을 확인할 수 없습니다.')
   ][scenario]}</div></div></section></div>
-  <div class="bottom"><p>${icon('info',16)}${t('Try switching scenarios to see why file dates can mislead.','상황을 바꾸면서 저장 시각만으로 판단하면 안 되는 이유를 확인하세요.')}</p>
-  <button class="primary" id="use">${t('Verify my files','내 파일 검증하기')}${icon('arrow')}</button></div>`
+  <div class="bottom"><p>${icon('info',16)}${t('Try switching scenarios to see why file dates can mislead.','상황을 바꾸면서 저장 시각만으로 판단하면 안 되는 이유를 확인하세요.')}</p></div>`
   document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{scenario=Number(b.dataset.i);demoView();document.querySelector('[data-i="'+scenario+'"]').focus({preventScroll:true})})
   if (ref) bindCopy('copy',ref.hash)
-  $('use').onclick=()=>show('verify')
   $('download').onclick=()=>{
     dialog(t('Public practice files','공개 연습 파일'),'<p>'+t('Use the current demo hash as the manual reference. These files contain public example values.','체험 화면의 해시를 기준값으로 복사해 검증하세요. 공개된 예시 값만 들어 있습니다.')+'</p>'+rows.map((r,i)=>'<button data-save="'+i+'" class="secondary">'+icon('down')+r.name+'</button>').join(' '))
     document.querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{const r=rows[b.dataset.save];save(r.name,r.demo)})
@@ -147,8 +167,8 @@ function renderFiles() {
   const list=$('list')
   list.innerHTML=rows.map(({file,name},i)=>{
     const k=compare(file,ref)
-    return `<button class="file ${k}" data-file="${i}"><span class="paper">${icon('file',23)}</span><span class="file-info"><b>${escape(name)}</b><code>${file?cut(file.hash):'—'}</code></span>
-    <span class="status">${icon(({match:'check',unknown:'clock',different:'no'})[k]||'error',15)}${names()[k]}</span>${icon('more',16)}</button>`
+    return `<button class="file ${k}" data-file="${i}"><span class="paper"><svg width="32" height="38" viewBox="0 0 32 38" aria-hidden="true"><path fill="currentColor" d="M6 1h13l11 11v20c0 3-2 5-5 5H6c-3 0-5-2-5-5V6c0-3 2-5 5-5Z"/><path fill="white" opacity=".55" d="M19 1v7q0 4 4 4h7Z"/><path stroke="white" stroke-width="2.5" stroke-linecap="round" d="M9 20h13m-13 6h8"/></svg></span><span class="file-info"><b>${escape(name)}</b><code>${file?cut(file.hash):'—'}</code></span>
+    <span class="status">${icon(({match:'check',unknown:'clock',different:'cross'})[k]||'error',15)}${names()[k]}</span>${icon('more',16)}</button>`
   }).join('')
   list.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     const {file,name}=rows[b.dataset.file]
@@ -167,18 +187,20 @@ function renderFiles() {
 }
 
 function statusBox() {
-  return `<div class="deploy"><button class="link" id="checkPackage">${icon('cube',15)}${t('Check Onyx activation','Onyx 활성화 확인')}</button><p id="deployStatus" role="status"></p></div>`
+  return `<div class="deploy"><button class="link" id="checkPackage">${icon('cube',15)}${t('Check Onyx activation','Onyx 활성화 확인')}</button><div id="deployStatus" role="status"></div><a class="link" id="registry" hidden href="https://gpas.latest.testnets.gno.land/?path=${REALM}" target="_blank" rel="noreferrer">${t('View GPAS status','공식 승인 현황 보기')} ↗</a></div>`
 }
 function bindStatus() {
   const btn=$('checkPackage'), result=$('deployStatus')
+  const registry=$('registry')
   btn.onclick=async()=>{
     btn.disabled=true
+    registry.hidden=true
     result.textContent=t('Reading the package registry…','패키지 상태 조회 중…')
     try {
       const info=await packageStatus()
       result.textContent=info.pending?t('Awaiting approval. You can try sample files or paste a hash now.','활성화 승인 대기 중입니다. 지금은 예시 파일 또는 직접 입력으로 검증하세요.'):t('Enabled. Check the current poll before voting.','활성화되었습니다. 투표 전에 현재 투표 정보를 확인하세요.')
     }catch{result.textContent=t('Unable to confirm activation.','활성화 여부를 확인하지 못했습니다.')}
-    finally{btn.disabled=false}
+    finally{btn.disabled=false;registry.hidden=false}
   }
 }
 function contextInputs() {
@@ -210,9 +232,9 @@ function verifyView() {
     <p><a href="${gnoweb}" target="_blank" rel="noreferrer" class="link">Gnoweb ↗</a></p></div>
     <div id="notice" role="status"></div>
   </section>
-  <section class="card results"><div class="heading"><h2>${t('Backup files','백업 파일')} <small id="count">0</small></h2><button id="clear" class="link" hidden>${t('Clear all','모두 지우기')}</button></div>
+  <section class="card results"><div class="heading"><h2>${icon('files',22)}${t('Backup files','백업 파일')} <small id="count">0</small></h2><button id="clear" class="link" hidden>${t('Clear all','모두 지우기')}</button></div>
   <input type="file" id="input" multiple hidden accept=".json,.txt">
-  <button id="drop">${icon('up',25)}<b>${t('Choose files or drop them here','파일을 선택하거나 여기에 놓으세요')}</b><span>RevealCheck JSON · Chapter TXT · Hushbid JSON</span></button>
+  <button id="drop"><span class="upload">${icon('up',25)}</span><b>${t('Choose files or drop them here','파일을 선택하거나 여기에 놓으세요')}</b><span>RevealCheck JSON · Chapter TXT · Hushbid JSON</span></button>
   <div class="hint">${t('Up to 20 files, 64 KiB each. Never use wallet keys or recovery phrases.','최대 20개, 각 64 KiB 이하. 지갑 키나 복구 문구를 입력하지 마세요.')}</div>
   <p role="alert" id="fileError"></p><div id="list"></div><div role="status" id="outcome"></div>
   </section></div>`
@@ -300,7 +322,7 @@ function createView(){
     <div id="notice" role="alert"></div>
   </section>
   <section class="card">
-    <h2>${t('Sign after saving','저장 후 서명하기')}</h2>
+    <h2>${icon('shield',22)}${t('Sign after saving','저장 후 서명하기')}</h2>
     <div id="draft" aria-live="polite"></div>
     <ol>
       <li>${t('Check the downloaded JSON. It contains your choice and a new private salt. Keep it safe.','JSON 파일 저장을 확인하세요. 선택과 새 비밀값이 들어 있으니 안전하게 보관하세요.')}</li>
