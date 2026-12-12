@@ -59,7 +59,7 @@ async function page(offline) {
     'img-src data:',
     ...(offline ? [] : [
       "font-src 'self'", "media-src 'self'",
-      'connect-src https://onyx.rpc.onbloc.xyz https://rpc.onyx.testnets.gno.land'
+      'connect-src https://onyx.rpc.onbloc.xyz https://rpc.onyx.testnets.gno.land https://rpc.gno.land'
     ]),
     "form-action 'none'", "base-uri 'none'", "object-src 'none'"
   ]

@@ -106,7 +106,7 @@ footer span{margin-right:auto;gap:6px}
 .work{margin-top:0;padding-bottom:6px}
 .work .pills,.work label,.deploy,.work .primary,#draft:not(:empty),.receipt-check{margin-top:17px}
 .work label{display:block;font-size:15px;font-weight:500}
-input,textarea,#choice{display:block;background:white;width:100%;padding:10px;margin-top:6px;font-size:16px;font-weight:400;border:1px solid #97acc1;border-radius:2px}
+input,textarea,#choice,#network{display:block;background:white;width:100%;padding:10px;margin-top:6px;font-size:16px;font-weight:400;border:1px solid #97acc1;border-radius:2px}
 textarea{font-family:monospace;resize:vertical}
 .hint{margin:10px 0}
 .deploy,#notice:not(:empty),#outcome:not(:empty),.receipt-check,#warning:not(:empty){background:var(--pale);padding:12px 16px}
@@ -230,3 +230,8 @@ video{display:block;width:100%;max-height:74vh;background:#111}
  .primary{padding-inline:11px}
  #actions{gap:9px}
 }
+#network{color:var(--navy);font-weight:500}
+#mainGuard{font-size:15px;margin-top:10px}
+h2 #network{margin:0;border:0;padding:3px 0;font-size:19px;letter-spacing:-.02em;font-weight:700}
+#chainBox #network{margin-top:16px}
+@media(max-width:490px){h2 #network{font-size:16px}}

@@ -1,5 +1,5 @@
 import {REALM, FORMAT, prepare, inspect, canonical, sha, compare, hex, address, pollId, parseProof} from '../docs/core.js'
-import {lookup,packageStatus} from '../docs/network.js'
+import {lookup,deployment} from '../docs/network.js'
 import {voter, samples, proofs, archived} from '../docs/samples.js'
 
 const $ = id => document.getElementById(id)
@@ -24,7 +24,10 @@ async function translate(code) {
     $('lang').disabled=false
   }
 }
-const gnoweb = 'https://onyx.testnets.gno.land/' + REALM.slice('gno.land/'.length)
+const ONYX='onyx-1', MAIN='gnoland-1'
+let chain=ONYX, sampleHash=''
+const gnoweb=()=>chain===MAIN?'https://'+REALM:'https://onyx.testnets.'+REALM
+const liveRoute=()=>chain===MAIN?'mainnet':'onyx'
 const escape = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const cut = h => h.slice(0,10)+'…'+h.slice(-8)
 const art = {
@@ -73,7 +76,7 @@ $('dialog').onclose=()=>{
 }
 $('watch').onclick=()=>{
   $('dialog').classList.add('cinema')
-  dialog(t('revealcheckWalkthrough'),'<video controls autoplay playsinline src="'+'demo'+(language==='en'?'':'-'+language)+'.mp4?v=4" aria-label="'+t('walkthroughCaptions')+'"></video>')
+  dialog(t('revealcheckWalkthrough'),'<video controls autoplay playsinline src="demo'+(language==='en'?'':'-'+language)+'.mp4?v=5" aria-label="'+t('walkthroughCaptions')+'"></video>')
 }
 function guide() {
   dialog(t('howVerificationWorks'),`
@@ -89,7 +92,12 @@ function guide() {
 $('help').onclick=$('explain').onclick=guide
 $('lang').onchange=async()=>{
   await translate($('lang').value)
-  const route=mode==='verify' && !$('chainBox').hidden?'onyx':mode
+  restoreView(true)
+}
+// A network change keeps files in memory but never carries over a live verdict or an unsigned draft.
+function restoreView(keepDraft) {
+  const route=mode==='verify' && !$('chainBox').hidden?liveRoute():mode
+  const example=sampleHash
   const list=rows, saved=draftRecord
   const poll=$('poll')?.value, who=$('who')?.value, choice=$('choice')?.value, hash=$('hash')?.value
   show(route)
@@ -99,12 +107,13 @@ $('lang').onchange=async()=>{
   }
   if(mode==='verify'){
     rows=list
+    sampleHash=example
     $('hash').value=hash
     if(route==='verify') $('hash').oninput()
     else renderFiles()
   }else if(mode==='new'){
     $('choice').value=choice
-    if(saved) showDraft(saved,false)
+    if(keepDraft && saved && saved.chain===chain) showDraft(saved,false)
   }
 }
 function save(name,file) {
@@ -148,6 +157,7 @@ function setView(view) {
   url.hash=''
   url.searchParams.set('lang',language)
   if(view!=='demo') url.searchParams.set('view',view)
+  if(view==='new' && chain===MAIN)url.searchParams.set('chain',chain)
   if(!offline && location.protocol!=='file:' && url.href!==location.href) history.replaceState(null,'',url)
   document.querySelector('.brand').href=offline?'#':'?lang='+language
   document.querySelector('.brand').onclick=e=>{e.preventDefault();navigate('demo')}
@@ -159,7 +169,11 @@ function navigate(next) {
 }
 function show(next) {
   invalidate()
-  mode=next==='onyx'?'verify':next
+  if($('dialog').open)$('dialog').close()
+  sampleHash=''
+  if(next==='mainnet')chain=MAIN
+  if(next==='onyx')chain=ONYX
+  mode=next===liveRoute()?'verify':next
   setView(next)
   draftRecord=null
   rows=[]
@@ -193,7 +207,7 @@ function show(next) {
     replayView()
   } else if(check) {
     verifyView()
-    if(!offline && next==='onyx') $('live').click()
+    if(!offline && next===liveRoute()) $('live').click()
   } else createView()
 }
 
@@ -244,6 +258,7 @@ function practicePair(pair,hash) {
   if($('dialog').open) $('dialog').close()
   navigate('verify')
   rows=pair.map(({file,name})=>({file,name,example:true}))
+  sampleHash=hash
   $('hash').value=hash
   $('hash').oninput()
 }
@@ -298,6 +313,16 @@ function replayView() {
   renderFiles()
 }
 
+function leavePractice() {
+  if(sampleHash && $('hash').value===sampleHash) {
+    $('hash').value=''
+    if(!$('manualBox').hidden) {
+      invalidate()
+      $('notice').textContent=''
+    }
+  }
+  sampleHash=''
+}
 function renderFiles() {
   const list=$('list')
   list.innerHTML=rows.map(({file,name},i)=>{
@@ -314,6 +339,7 @@ function renderFiles() {
     ${mode==='verify'?'<button class="link remove" id="remove">'+icon('cross',16)+t('remove')+'</button>':''}`)
     if($('remove')) $('remove').onclick=()=>{
       rows.splice(Number(b.dataset.file),1)
+      if(!rows.length)leavePractice()
       $('dialog').close()
       $('fileError').textContent=''
       renderFiles()
@@ -332,8 +358,15 @@ function renderFiles() {
   }
 }
 
+function networkSelect() {
+  if(offline) return ''
+  return `<select id="network" aria-label="${t('network')}" autocomplete="off">
+    <option value="${ONYX}">${t('onyxTestnet')} · ${ONYX}</option>
+    <option value="${MAIN}">${t('mainnet')} · ${MAIN}</option>
+  </select>`
+}
 function statusBox() {
-  return `<div class="deploy"><button class="link" id="checkPackage">${icon('cube',15)}${t('checkOnyxActivation')}</button><div id="deployStatus" role="status"></div><button class="link" id="tryReplay" hidden>${t('gnoReplay')}${icon('arrow',15)}</button><a class="link" id="registry" hidden href="https://gpas.latest.testnets.gno.land/?path=${REALM}" target="_blank" rel="noreferrer">${t('viewGPASStatus')} ↗</a></div>`
+  return `<div class="deploy"><button class="link" id="checkPackage">${icon('cube',15)}${t(chain===MAIN?'checkMain':'checkOnyxActivation')}</button><div id="deployStatus" role="status"></div><button class="link" id="tryReplay" hidden>${t('gnoReplay')}${icon('arrow',15)}</button><a class="link" id="registry" hidden href="https://gpas.latest.testnets.gno.land/?path=${REALM}" target="_blank" rel="noreferrer">${t('viewGPASStatus')} ↗</a></div>`
 }
 function bindStatus() {
   const btn=$('checkPackage'), result=$('deployStatus')
@@ -343,23 +376,49 @@ function bindStatus() {
     if($('live')) $('live').hidden=true
     return
   }
+  $('network').value=chain
+  $('network').onchange=()=>{
+    chain=$('network').value===MAIN?MAIN:ONYX
+    restoreView(false)
+  }
   const registry=$('registry')
+  const main=chain===MAIN
+  let statusTimer
+  const make=$('make')
+  function allowDraft(active){
+    if(main && make) {
+      make.disabled=!active || !!draftRecord
+      $('mainGuard').hidden=active
+    }
+  }
+  allowDraft(false)
   const links=Array.from(document.querySelectorAll('.realm-action'))
   const fallback=$('tryReplay')
   fallback.onclick=()=>navigate('replay')
   btn.onclick=async()=>{
     btn.disabled=true
+    clearTimeout(statusTimer)
+    allowDraft(false)
     registry.hidden=true
     fallback.hidden=true
     links.forEach(a=>a.hidden=true)
     result.textContent=t('readingThePackageRegistry')
     try {
-      const info=await packageStatus()
-      links.forEach(a=>a.hidden=info.pending)
-      fallback.hidden=!info.pending
-      result.textContent=info.pending?t('awaitingApprovalYouCanCheck'):t('enabledCheckTheCurrentPoll')
+      const info=await deployment(fetch,chain)
+      if(btn!==$('checkPackage'))return
+      const absent=info.status==='absent', active=!absent && !info.pending
+      allowDraft(active)
+      if(active)statusTimer=setTimeout(()=>{
+        if(btn!==$('checkPackage'))return
+        allowDraft(false)
+        links.forEach(a=>a.hidden=true)
+        result.textContent=t('expired')
+      },60000)
+      links.forEach(a=>a.hidden=!active)
+      fallback.hidden=active
+      result.textContent=t(absent?'absent':active?'enabledCheckTheCurrentPoll':'awaitingApprovalYouCanCheck')
     }catch{fallback.hidden=false;result.textContent=t('unableToConfirmActivation')}
-    finally{btn.disabled=false;registry.hidden=false}
+    finally{btn.disabled=false;registry.hidden=main}
   }
 }
 function contextInputs() {
@@ -387,10 +446,10 @@ function verifyView() {
     <p class="hint">${t('useATrustedRecordFor')}</p>
     <button class="link" id="practice">${icon('play',15)}${t('loadTheExamplePair')}</button>
     </div>
-    <div id="chainBox" hidden>${statusBox()}${contextInputs()}
+    <div id="chainBox" hidden>${networkSelect()}${statusBox()}${contextInputs()}
     <p class="hint">${t('onlyThePublicAddressAnd')}</p>
     <button id="read" class="primary">${t('readCommitment')}${icon('arrow')}</button>
-    <p><a href="${gnoweb}" hidden target="_blank" rel="noreferrer" class="link realm-action">Gnoweb ↗</a></p></div>
+    <p><a href="${gnoweb()}" hidden target="_blank" rel="noreferrer" class="link realm-action">Gnoweb ↗</a></p></div>
     <div id="notice" role="status"></div>
   </section>
   <section class="card results"><div class="heading"><h2>${icon('files',22)}${t('backupFiles')} <small id="count">0</small></h2><button id="clear" class="link" hidden>${t('clearAll')}</button></div>
@@ -403,7 +462,7 @@ function verifyView() {
   function reset() { invalidate();$('notice').textContent='';$('read').disabled=false;renderFiles() }
   ;['manual','live'].forEach(k=>$(k).onclick=()=>{
     const m=k==='manual'
-    setView(m?'verify':'onyx')
+    setView(m?'verify':liveRoute())
     $('manualBox').hidden=!m
     $('chainBox').hidden=m
     $('manual').setAttribute('aria-pressed',m)
@@ -415,13 +474,15 @@ function verifyView() {
     if($('manualBox').hidden) return
     invalidate()
     const hash=$('hash').value.trim().toLowerCase()
+    if($('hash').value!==sampleHash)sampleHash=''
     if(hex(hash)) ref={hash}
     $('notice').textContent=hash&&!ref?t('aSHA256HashHas'):ref?t('manualReferenceNotCheckedOn'):''
     renderFiles()
   }
   $('practice').onclick=()=>{
     if(rows.length)return
-    $('hash').value=fixtures[1].file.hash
+    sampleHash=fixtures[1].file.hash
+    $('hash').value=sampleHash
     rows=fixtures.map(({name,file})=>({name,file,example:true}))
     $('hash').oninput()
   }
@@ -434,8 +495,9 @@ function verifyView() {
     $('read').disabled=true
     $('notice').textContent=t('readingOnyx')
     try {
-      const result=await lookup(v.poll,v.voter)
+      const result=await lookup(v.poll,v.voter,fetch,chain)
       if(token!==epoch)return
+      if($('remove'))$('dialog').close()
       ref=result
       const status=result.opened?t('alreadyRevealed'):({voting:t('votingOpen'),reveal:t('revealOpen'),closed:t('closed')})[result.phase]
       $('notice').innerHTML='<b>'+status+'</b> · #'+result.height+' · R'+result.revision+' · '+result.providers+' RPC'+
@@ -460,7 +522,7 @@ function verifyView() {
   async function load(files) {
     const group=[...files]
     if(!group.length)return
-    if(group.length+rows.length>20){$('fileError').textContent=t('limit20FilesClearThe');return}
+    if(group.length+rows.filter(r=>!r.example).length>20){$('fileError').textContent=t('limit20FilesClearThe');return}
     const token=loadId
     const list=$('list')
     $('fileError').textContent=''
@@ -468,6 +530,11 @@ function verifyView() {
       return {file:await readBackup(item),name:item.name}
     }))
     if(token!==loadId || list!==$('list'))return
+    if(rows.some(r=>r.example)){
+      if($('remove'))$('dialog').close()
+      leavePractice()
+      rows=rows.filter(r=>!r.example)
+    }
     if(rows.length+results.length>20){$('fileError').textContent=t('limit20Files');return}
     rows.push(...results);renderFiles()
   }
@@ -476,7 +543,7 @@ function verifyView() {
   $('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('drag')}
   $('drop').ondragleave=()=>$('drop').classList.remove('drag')
   $('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('drag');load(e.dataTransfer.files)}
-  $('clear').onclick=()=>{loadId++;rows=[];$('fileError').textContent='';renderFiles()}
+  $('clear').onclick=()=>{loadId++;leavePractice();rows=[];$('fileError').textContent='';renderFiles()}
 }
 async function readBackup(item) {
   if(!item || item.size>65536) return
@@ -489,11 +556,11 @@ async function readBackup(item) {
 function showDraft(file,download=true) {
   draftRecord=file
   $('make').disabled=true
-  const name='revealcheck-'+file.poll+'-'+file.hash.slice(0,10)+'.json'
+  const name='revealcheck-'+file.chain+'-'+file.poll+'-'+file.hash.slice(0,10)+'.json'
   const saveAgain=()=>save(name,file)
   const draft=$('draft')
   draft.innerHTML=`
-    <div class="heading"><b>${t('publicHashUnsigned')}</b>${copyButton('draftCopy')}</div>
+    <div class="heading"><b>${t('publicHashUnsigned')} · ${file.chain}</b>${copyButton('draftCopy')}</div>
     <code class="full">${file.hash}</code>
     <div class="receipt-check">
       <b>${t('checkTheDownloadedCopy')}</b>
@@ -502,7 +569,7 @@ function showDraft(file,download=true) {
       <div class="receipt-actions"><button class="secondary" id="verifyReceipt">${icon('file',17)}${t('checkFile')}</button>
       <button id="again" class="link">${t('saveAgain')}${icon('down',16)}</button></div>
       <p id="receiptResult" role="status"></p>
-      <button id="compareOnyx" hidden class="link">${t('compareWithOnyxAfterSigning')}${icon('arrow',16)}</button>
+      <button id="compareOnyx" hidden class="link">${t(chain===MAIN?'compareMain':'compareWithOnyxAfterSigning')}${icon('arrow',16)}</button>
     </div>`
   $('again').onclick=saveAgain
   bindCopy('draftCopy',file.hash)
@@ -531,7 +598,7 @@ function showDraft(file,download=true) {
     if(state==='match') {
       next.hidden=offline
       next.onclick=()=>{
-        navigate('onyx')
+        navigate(liveRoute())
         $('poll').value=context.poll
         $('who').value=context.voter
         rows=[{file:opened,name:selectedName}]
@@ -548,9 +615,10 @@ function showDraft(file,download=true) {
 function createView(){
   $('panel').innerHTML=`<div class="grid work">
   <section class="card">
-    <h2>${icon('cube',22)}${t('onyxTestnet')}</h2>
+    <h2>${icon('cube',22)}${offline?t('onyxTestnet'):networkSelect()}</h2>
     <p class="hint">${t('checkActivationAndFindAn')}</p>
     ${statusBox()}
+    <p id="mainGuard" hidden>${t('mainGuard')}</p>
     ${contextInputs()}
     <label>${t('yourChoice')}<select id="choice" autocomplete="off"><option value="yes">${t('yes')}</option><option value="no">${t('no')}</option></select></label>
     <button id="make" class="primary">${icon('down')}${t('generateSaveBackup')}</button>
@@ -564,10 +632,10 @@ function createView(){
       <li>${t('onGnowebCallCommitWith')}</li>
       <li>${t('verifyYourSavedFilesDuring')}</li>
     </ol>
-    <a class="link realm-action" hidden href="${gnoweb}" target="_blank" rel="noreferrer">${t('openRealmActions')} ↗</a>
+    <a class="link realm-action" hidden href="${gnoweb()}" target="_blank" rel="noreferrer">${t('openRealmActions')} ↗</a>
   </section></div>`
   bindStatus()
-  function clear(){invalidate();draftRecord=null;$('draft').textContent='';$('notice').textContent='';$('make').disabled=false}
+  function clear(){invalidate();draftRecord=null;$('draft').textContent='';$('notice').textContent='';$('make').disabled=chain===MAIN && !$('mainGuard').hidden}
   $('poll').oninput=$('who').oninput=$('choice').onchange=clear
   $('make').onclick=async()=>{
     clear()
@@ -576,16 +644,20 @@ function createView(){
     const token=epoch
     $('make').disabled=true
     try {
-      const file=await prepare('onyx-1',v.poll,v.voter,$('choice').value)
-      if(token!==epoch)return
+      const file=await prepare(chain,v.poll,v.voter,$('choice').value)
+      if(token!==epoch || (chain===MAIN && !$('mainGuard').hidden))return
       showDraft(file)
-    } catch { $('notice').textContent=t('useAnUpToDate');$('make').disabled=false }
+    } catch {
+      if(token!==epoch)return
+      $('notice').textContent=t('useAnUpToDate')
+      $('make').disabled=chain===MAIN && !$('mainGuard').hidden
+    }
   }
 }
 document.addEventListener('dragover',e=>e.preventDefault())
 document.addEventListener('drop',e=>e.preventDefault())
 window.addEventListener('pagehide',()=>{invalidate();draftRecord=null;rows=[];$('dialog').close();$('panel').replaceChildren()})
-window.addEventListener('pageshow',e=>{if(e.persisted)show('demo')})
+window.addEventListener('pageshow',e=>{if(e.persisted){chain=ONYX;show('demo')}})
 async function boot() {
   const ready=translate(params.get('lang'))
   for (const {name,choice,salt} of samples) {
@@ -600,6 +672,7 @@ async function boot() {
   checkpoints.push(...proofs.map(proof=>parseProof(proof,context)))
   await ready
   const route=params.get('view')
-  show(!offline && ['verify','onyx','new','replay'].includes(route)?route:'demo')
+  if(!offline && route==='new' && params.get('chain')===MAIN)chain=MAIN
+  show(!offline && ['verify','onyx','mainnet','new','replay'].includes(route)?route:'demo')
 }
 boot().catch(()=>{$('panel').textContent=t('useAModernBrowserWith')})
