@@ -36,7 +36,7 @@ export async function packageStatus(read=fetch) {
     const res=await read(rpc+'/abci_query?path=%22vm%2Fqpkgmeta_json%22&data=0x'+key,
       {signal:AbortSignal.timeout(6500),cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
     const meta=JSON.parse(atob((await res.json()).result.response.ResponseBase.Data))
-    if(meta.path!==REALM || !['inert','active','enabled'].includes(meta.status)) throw Error('Unknown status')
+    if(meta.path!==REALM || !['inert','live'].includes(meta.status)) throw Error('Unknown status')
     return {pending:meta.status==='inert' || !!meta.pending, height:meta.height}
   }))
   return results

@@ -75,6 +75,8 @@ test('fresh records, one provider unavailable, both stale and conflicting record
 test('inactive package cannot be reported as live',async()=>{
   const pending=await packageStatus(async()=>reply(JSON.stringify({path:REALM,status:'inert',pending:true})))
   assert.ok(pending.pending)
+  const enabled=await packageStatus(async()=>reply(JSON.stringify({path:REALM,status:'live'})))
+  assert.equal(enabled.pending,false)
   await assert.rejects(packageStatus(async()=>reply('{}')))
 })
 
