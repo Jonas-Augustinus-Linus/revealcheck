@@ -28,3 +28,13 @@ jobs:
           "$RUNNER_TEMP/gno" fmt -diff .
           "$RUNNER_TEMP/gno" lint .
           "$RUNNER_TEMP/gno" test -v .
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - name: Test the shipped pages in Chrome with simulated RPCs
+        run: |
+          tools="$(mktemp -d)"
+          npm install --prefix "$tools" --no-save --ignore-scripts playwright@1.58.2
+          NODE_PATH="$tools/node_modules" BROWSER_CHANNEL=chrome node --test tests/browser/{flows,languages,practice,networks,partners}.cjs

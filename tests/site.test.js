@@ -28,6 +28,20 @@ test('all five languages have the same messages, placeholders and formatting', (
   }
 })
 
+test('language packs follow English key order and reject mismatched app versions', async () => {
+  const source = lang => JSON.parse(read('web/messages.'+lang+'.json'))
+  const keys = Object.keys(source('en'))
+  const [, revision] = read('docs/site.js').match(/\.\/lang-.*?(\.js\?v=[a-f0-9]{12})/)
+  for (const lang of ['fr','de','es','ko']) {
+    const path = '../docs/lang-'+lang
+    const {default: pack} = await import(path+revision)
+    const expected = source(lang)
+    assert.ok(Array.isArray(pack), lang+' pack repeats source keys')
+    assert.deepEqual(pack, keys.map(key => expected[key]), lang)
+    await assert.rejects(import(path+'.js?v=stale'), /version/i)
+  }
+})
+
 test('the English shell stays under 56 KiB without fonts and loads no videos or language packs', () => {
   const html = read('docs/index.html')
   assert.match(html, /<html lang="en">/)
@@ -47,6 +61,22 @@ test('CSP covers each inline script and stylesheet, and the offline page has no 
     if (file.startsWith('revealcheck-offline')) {
       assert.doesNotMatch(policy, /connect-src|media-src|font-src|'self'/)
       assert.doesNotMatch(html, /<script[^>]+src=|@font-face|@import|<link[^>]+href="(?!data:)/i)
+    }
+  }
+})
+
+test('external reads are an optional small module with localized public-field notices', async () => {
+  const [,tag] = read('docs/site.js').match(/\.\/boards\.js\?v=([0-9a-f]{12})/) || []
+  assert.ok(tag, 'No optional board reader')
+  assert.equal(createHash('sha256').update(read('docs/boards.js')).digest('hex').slice(0,12),tag)
+  assert.ok(bytes('boards.js') <= 16*1024)
+  assert.doesNotMatch(read('docs/revealcheck-offline.html'), /boards\.js|vm%2Fqeval/)
+  const labels = JSON.parse(read('web/partner-messages.json'))
+  for (const code of ['en','fr','de','es','ko']) {
+    assert.deepEqual(Object.keys(labels[code]).sort(),Object.keys(labels.en).sort())
+    for (const [key,text] of Object.entries(labels[code])) {
+      assert.ok(text.trim() && !/[<>]/.test(text))
+      assert.deepEqual(text.match(/\{\w+\}/g),labels.en[key].match(/\{\w+\}/g))
     }
   }
 })

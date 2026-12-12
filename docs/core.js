@@ -1,5 +1,6 @@
 // Pure comparison and format helpers. No network, persistence or DOM access.
 export const REALM = 'gno.land/r/g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr/revealcheck/v1'
+export const HOUSE = 'gno.land/r/g1gk2pslhmpps3net7957gm64tw3lu97dw20jrnz/house/v1'
 export const FORMAT = 'revealcheck/v1'
 const bech32Alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
 const bech32Generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
@@ -60,7 +61,7 @@ function chapter(text) {
   const candidate = display.match(/\((g1[a-z0-9]+)\)$/)?.[1] || display
   requireValid(/^[a-z0-9-]{3,32}$/.test(org) && /^[1-9][0-9]{0,18}$/.test(poll))
   requireValid(/^[A-Za-z0-9_-]{16,128}$/.test(salt) && address(voter) && address(candidate))
-  return {format: 'chapter/v1', input:['chapter/v1',org,poll,voter,candidate,salt].join('|'),hash}
+  return {format: 'chapter/v1', context:{org,poll,voter}, input:['chapter/v1',org,poll,voter,candidate,salt].join('|'),hash}
 }
 
 function parseReceipt(text) {
@@ -82,7 +83,7 @@ export async function inspect(text) {
   requireValid(typeof text === 'string' && text.length <= 65536 && new TextEncoder().encode(text).length <= 65536)
   let input, hash, format, context
   if (text.startsWith('Chapter sealed vote.')) {
-    ;({input, hash, format} = chapter(text))
+    ;({input, hash, format, context} = chapter(text))
   } else {
     const obj = parseReceipt(text)
     hash = obj.hash
@@ -99,7 +100,12 @@ export async function inspect(text) {
       requireValid(Object.keys(obj).every(k => fields.includes(k) && (k === 'v' || typeof obj[k] === 'string')))
       requireValid([lot,bid,salt].every(field) && address(bidder))
       requireValid(/^[1-9][0-9]*$/.test(lot) && /^[1-9][0-9]*$/.test(bid))
+      requireValid(bid.length < 19 || (bid.length === 19 && bid <= '9223372036854775807'))
       format = 'hushbid/v1'
+      // The digest omits chain and house. Only a receipt explicitly naming
+      // this deployment can take part in a live lookup.
+      if (obj.house===HOUSE && obj.chain==='onyx-1')
+        context = {chain:obj.chain, realm:HOUSE, poll:lot, voter:bidder}
       input = [format,lot,bid,salt,bidder].join('|')
     }
   }
@@ -111,9 +117,11 @@ export async function inspect(text) {
 export function compare(file, ref) {
   if (!file) return 'invalid'
   if (!file.intact) return 'corrupt'
+  if (ref?.lookup) ref=ref.lookup(file)
+  if (ref?.other) return 'other'
   if (!ref || !hex(ref.hash)) return 'unknown'
   if (ref.context) {
-    if (!file.context || ['chain','realm','voter','poll'].some(k=>file.context[k]!==ref.context[k])) return 'other'
+    if (file.format!==FORMAT || !file.context || ['chain','realm','voter','poll'].some(k=>file.context[k]!==ref.context[k])) return 'other'
   }
   return file.hash === ref.hash ? 'match' : 'different'
 }

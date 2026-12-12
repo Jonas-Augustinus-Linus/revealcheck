@@ -22,25 +22,60 @@ const languages = ['en', 'fr', 'de', 'es', 'ko']
 const messages = Object.fromEntries(languages.map(code =>
   [code, JSON.parse(read('web/messages.' + code + '.json'))]
 ))
-const {en, ...translations} = messages
-const localeRevision = revision(JSON.stringify(messages))
+const {en, ...other} = messages
+const keys = Object.keys(en)
+const pack = strings => keys.map(key => strings[key])
+const translations = {}
+const localeRevision = revision(JSON.stringify({keys, messages}))
 const tokens = text => JSON.stringify(text.match(/<[^>]+>|\{\w+\}/g))
-for (const [code, strings] of Object.entries(translations)) {
-  if (Object.keys(en).length !== Object.keys(strings).length ||
-      Object.keys(en).some(k => !strings[k] || tokens(strings[k]) !== tokens(en[k]))) {
+for (const [code, strings] of Object.entries(other)) {
+  if (keys.length !== Object.keys(strings).length ||
+      keys.some(k => !strings[k] || tokens(strings[k]) !== tokens(en[k]))) {
     throw new Error('Mismatched keys, markup or placeholders in ' + code)
   }
-  assets['lang-' + code + '.js'] = 'export default ' + JSON.stringify(strings) + ';\n'
+  translations[code] = pack(strings)
+  // An older tab must never display a different message at the same index.
+  assets['lang-' + code + '.js'] =
+    'if(!import.meta.url.endsWith("?v=' + localeRevision + '"))throw Error("Language version mismatch");\n' +
+    'export default ' + JSON.stringify(translations[code]) + ';\n'
+}
+
+// Only rewrite arguments of t(), never unrelated strings such as DOM IDs.
+// Support literal keys and simple conditionals. Refuse unresolved keys at build time.
+function messageIndex(arg) {
+  const literal = arg.match(/^(['"])(\w+)\1$/)
+  if (literal && Object.hasOwn(en, literal[2])) return keys.indexOf(literal[2])
+  const choice = arg.match(/^(\w+(?:\s*[!=]==\s*\w+)?)\s*\?\s*([^:]+):(.+)$/)
+  if (choice) return choice[1] + '?' + messageIndex(choice[2].trim()) + ':' + messageIndex(choice[3].trim())
+  throw new Error('Unknown or dynamic translation key: ' + arg)
+}
+const compactMessages = {
+  name: 'compact-messages',
+  setup(builder) {
+    builder.onLoad({filter: /[\\/]web[\\/]messages\.en\.json$/}, () =>
+      ({contents: JSON.stringify(pack(en)), loader: 'json'}))
+    builder.onLoad({filter: /[\\/]web[\\/]app\.js$/}, () => ({
+      contents: read('web/app.js').replace(/(?<![\w$.])t\s*\(([^)]*)\)/g,
+        (_, arg) => 't(' + messageIndex(arg.trim()) + ')')
+    }))
+  }
 }
 
 const options = {minify: true, charset: 'utf8', legalComments: 'none'}
+const boards = await build({
+  ...options, absWorkingDir: root, entryPoints:['web/boards.js'],
+  bundle:true, write:false, format:'esm', target:'es2020'
+})
+assets['boards.js'] = boards.outputFiles[0].text.trim()
 async function page(offline) {
   const {outputFiles} = await build({
     ...options, absWorkingDir: root, entryPoints: ['web/app.js'],
     bundle: true, write: false, format: 'iife', target: 'es2020',
+    plugins: [compactMessages],
     supported: {'inline-script': false},
     define: {
       __OFFLINE__: JSON.stringify(offline),
+      __BOARDS__: JSON.stringify(offline ? '' : './boards.js?v=' + revision(assets['boards.js'])),
       __TRANSLATIONS__: JSON.stringify(offline ? translations : {}),
       __REVISION__: JSON.stringify(localeRevision)
     }

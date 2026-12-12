@@ -1,12 +1,12 @@
 // Only the user-entered public reference is sent, never imported backup values.
 import {address,pollId,parseProof,REALM,toHex} from './core.js'
-function endpoints(chain) {
+export function endpoints(chain) {
   if (chain==='onyx-1') return ['https://onyx.rpc.onbloc.xyz','https://rpc.onyx.testnets.gno.land']
   if (chain==='gnoland-1') return ['https://rpc.gno.land']
   throw Error('Unknown network')
 }
 
-function rpcReader(read,rpc,timeout) {
+export function rpcReader(read,rpc,timeout) {
   const signal=AbortSignal.timeout(timeout)
   return async path=>{
     const res=await read(rpc+path,{signal,cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'})
@@ -17,7 +17,7 @@ function rpcReader(read,rpc,timeout) {
   }
 }
 
-function freshHeight(status,chain) {
+export function freshHeight(status,chain) {
   const sync=status.sync_info
   const age=Date.now()-Date.parse(sync.latest_block_time)
   const top=Number(sync.latest_block_height)
