@@ -1,10 +1,28 @@
 // Pure comparison and format helpers. No network, persistence or DOM access.
 export const REALM = 'gno.land/r/g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr/revealcheck/v1'
 export const FORMAT = 'revealcheck/v1'
-export const address = v => typeof v === 'string' && /^g1[023456789acdefghjklmnpqrstuvwxyz]{38}$/.test(v)
+const bech32Alphabet = 'qpzry9x8gf2tvdw0s3jn54khce6mua7l'
+const bech32Generators = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3]
+
+// Gno hashes the canonical lowercase address. BIP-173 expands the prefix
+// "g" to [3, 0, 7], followed by a 20-byte payload and six checksum symbols.
+export function address(v) {
+  if (typeof v !== 'string' || v.length !== 40 || !v.startsWith('g1')) return false
+  let check = 1
+  for (const symbol of [3, 0, 7, ...Array.from(v.slice(2), c => bech32Alphabet.indexOf(c))]) {
+    if (symbol < 0) return false
+    const high = check >>> 25
+    check = ((check & 0x1ffffff) << 5) ^ symbol
+    for (let i = 0; i < 5; i++) {
+      if (high & (1 << i)) check ^= bech32Generators[i]
+    }
+  }
+  return check === 1
+}
+
 export const hex = v => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
 export const pollId = v => Number.isSafeInteger(v) && v > 0
-const field = v => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[|\x00-\x1f]/.test(v)
+const field = v => typeof v === 'string' && v.length > 0 && v.length <= 512 && !/[|\x00-\x1f\ufffd\ud800-\udfff]/u.test(v)
 export const toHex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
 export async function sha(input) {
   const data = new TextEncoder().encode(input)
@@ -40,29 +58,47 @@ function chapter(text) {
   })
   const [org, poll, voter, display, salt, hash] = values
   const candidate = display.match(/\((g1[a-z0-9]+)\)$/)?.[1] || display
-  requireValid([org,poll,salt].every(field) && address(voter) && address(candidate))
+  requireValid(/^[a-z0-9-]{3,32}$/.test(org) && /^[1-9][0-9]{0,18}$/.test(poll))
+  requireValid(/^[A-Za-z0-9_-]{16,128}$/.test(salt) && address(voter) && address(candidate))
   return {format: 'chapter/v1', input:['chapter/v1',org,poll,voter,candidate,salt].join('|'),hash}
+}
+
+function parseReceipt(text) {
+  let obj
+  // Native syntax errors can quote part of a private backup.
+  try { obj = JSON.parse(text) } catch { throw new Error('Invalid ballot') }
+  requireValid(obj && !Array.isArray(obj) && typeof obj === 'object')
+  // Both exports are flat. Count member separators outside string literals
+  // to catch keys overwritten by JSON.parse, including escaped duplicates.
+  const structure = text.replace(/"(?:[^"\\]|\\.)*"/g, '')
+  requireValid(structure.split(':').length - 1 === Object.keys(obj).length)
+  // A fractional or exponential poll number can round to a valid integer.
+  requireValid(!/[.eE]/.test(structure))
+  return obj
 }
 
 // Explicit formats only. Return hashes and public context, never private payloads.
 export async function inspect(text) {
-  requireValid(typeof text === 'string' && text.length <= 65536)
+  requireValid(typeof text === 'string' && text.length <= 65536 && new TextEncoder().encode(text).length <= 65536)
   let input, hash, format, context
   if (text.startsWith('Chapter sealed vote.')) {
     ;({input, hash, format} = chapter(text))
   } else {
-    const obj = JSON.parse(text)
-    requireValid(obj && !Array.isArray(obj) && typeof obj === 'object')
+    const obj = parseReceipt(text)
     hash = obj.hash
     if (obj.format === FORMAT) {
+      requireValid(Object.keys(obj).length === 8)
       input = canonical(obj)
       const {chain, realm, poll, voter} = obj
       context = {chain, realm, poll, voter}
       format = FORMAT
     } else {
       const {lot,bid,salt,bidder} = obj
-      requireValid(!obj.format && [lot,bid,salt].every(field) && address(bidder))
-      requireValid(/^\d+$/.test(lot) && /^\d+$/.test(bid))
+      const fields = ['v','house','chain','lot','bid','deposit','salt','hash','bidder','at','status']
+      requireValid(obj.v === undefined || obj.v === 1)
+      requireValid(Object.keys(obj).every(k => fields.includes(k) && (k === 'v' || typeof obj[k] === 'string')))
+      requireValid([lot,bid,salt].every(field) && address(bidder))
+      requireValid(/^[1-9][0-9]*$/.test(lot) && /^[1-9][0-9]*$/.test(bid))
       format = 'hushbid/v1'
       input = [format,lot,bid,salt,bidder].join('|')
     }

@@ -1,6 +1,8 @@
 # RevealCheck
 
-[Open the app](https://jonas-augustinus-linus.github.io/revealcheck/?lang=en) · [한국어로 시작하기](https://jonas-augustinus-linus.github.io/revealcheck/?lang=ko) · [Watch the 46-second demo](https://jonas-augustinus-linus.github.io/revealcheck/demo.mp4) · [Tests](https://github.com/Jonas-Augustinus-Linus/revealcheck/actions/workflows/test.yml)
+[English](https://jonas-augustinus-linus.github.io/revealcheck/) · [Français](https://jonas-augustinus-linus.github.io/revealcheck/?lang=fr) · [Deutsch](https://jonas-augustinus-linus.github.io/revealcheck/?lang=de) · [Español](https://jonas-augustinus-linus.github.io/revealcheck/?lang=es) · [한국어](https://jonas-augustinus-linus.github.io/revealcheck/?lang=ko)
+
+[Offline version](https://jonas-augustinus-linus.github.io/revealcheck/revealcheck-offline.html) · [49-second demo](https://jonas-augustinus-linus.github.io/revealcheck/demo.mp4) · [Tests](https://github.com/Jonas-Augustinus-Linus/revealcheck/actions/workflows/test.yml)
 
 You change a vote. The second backup downloads, then you cancel the signature. On a new computer both files look valid. **Which one still opens the vote?**
 
@@ -12,7 +14,8 @@ RevealCheck compares each backup with the accepted public commitment. When the s
 
 1. Switch between **Update cancelled**, **Vote updated** and **Record unavailable** on the Demo tab. These are simulations.
 2. Open **Verify files → Paste hash → Load the example pair**. Click each file to inspect the full SHA-256 comparison. Clear the list to remove the entries.
-3. For an independent test, save [vote A](examples/gnodev/vote-A.json) and [vote B](examples/gnodev/vote-B.json) and select both in **Verify files**. The following hashes are from [signed calls on a local gnodev chain](examples/gnodev/receipts.txt).
+3. In [Gno replay](https://jonas-augustinus-linus.github.io/revealcheck/?view=replay), select each recorded block to see which file matches. Choose **Verify these files** to take that pair and its public hash into the verifier.
+4. For an independent test, save [vote A](examples/gnodev/vote-A.json) and [vote B](examples/gnodev/vote-B.json) and select both in **Verify files**. The following hashes are from [signed calls on a local gnodev chain](examples/gnodev/receipts.txt).
 
 | Public checkpoint | SHA-256 | Match |
 | --- | --- | --- |
@@ -21,11 +24,17 @@ RevealCheck compares each backup with the accepted public commitment. When the s
 
 The local run accepted B at block 85. A stale revision, opening A after replacement and a duplicate opening each failed simulation. All sample secrets are deliberately public. Never use them for a private vote.
 
+### Low-bandwidth and offline use
+
+English is the default at the root URL. The header lets you change languages without losing the selected files. The site only fetches the selected translation and requests a captioned walkthrough when you press **Watch demo**. It uses no CDN, external font service or automatic blockchain lookup.
+
+Save **Offline version** from the footer and open the downloaded HTML file in a modern browser. It includes all five languages, saved local blocks, the backup generator and the manual verifier. It does not call Onyx or play the online videos. Obtain a current public commitment separately before comparing your files. The offline copy does not update itself.
+
 ## Deployment
 
 | Component | Where to check |
 | --- | --- |
-| Web | [GitHub Pages](https://jonas-augustinus-linus.github.io/revealcheck/) · English and Korean · no server-side file processing |
+| Web | [GitHub Pages](https://jonas-augustinus-linus.github.io/revealcheck/) · five languages · local file processing |
 | Onyx, `onyx-1` | [Realm](https://onyx.testnets.gno.land/r/g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr/revealcheck/v1) · [GPAS status](https://gpas.latest.testnets.gno.land/?path=gno.land/r/g1spg9r5dhlk0j7lzd8vr523uvd80ptxrqdt7gtr/revealcheck/v1) |
 | Package transaction | Height `1800764` · hash `m/Zh3rG9EosZdCN9AXzUtrYnkiC2Hqn0EVvdm/BnG5o=` |
 | Mainnet | No mainnet deployment yet |
@@ -44,7 +53,7 @@ RPC=https://rpc.onyx.testnets.gno.land:443 ./scripts/status.sh
 Use an Onyx test wallet. No coins should be attached to calls. Network fees and storage deposits apply.
 
 1. On Gnoweb, select **Actions → Create**. Use `Extend library hours?` with voting and opening windows of 300 seconds each. Read the poll number from the result. Polls are open to any address. Each window can last from 60 seconds to seven days.
-2. In **New ballot**, enter that poll number and your public address. Choose yes or no, then save the private JSON. Verify that the download succeeded. The browser does not sign transactions.
+2. In **New ballot**, enter that poll number and your public address. Choose yes or no, then save the private JSON. Select **Check file** and reopen the download to verify it on your device. The browser does not sign transactions.
 3. On Gnoweb, call **Commit** with the poll number, expected revision `0` and only the 64-character hash. Sign with that same wallet. For a replacement, save another file and use the current revision instead of zero. A conflicting update is rejected.
 4. In **Verify files → Read Onyx** enter the poll and voter. Request the commitment, then select the files. Check the phase, revision, block and reveal status. A match only means the hash matches at that checkpoint.
 5. During the reveal window, call **Reveal** once with the poll number, `choice` and `salt` from the matching JSON. Revealing publishes both. Never send a candidate opening to a remote node for a trial run. Even failed transactions or simulations can disclose it.
@@ -60,9 +69,11 @@ Use an Onyx test wallet. No coins should be attached to calls. Network fees and 
 
 ## Reproduce locally
 
-Use Node 22+, Python 3 and the [Gno v1.8.1 toolchain](https://github.com/gnolang/gno/releases/tag/v1.8.1). The frontend has no runtime package dependencies.
+Use Node 22+, Python 3 and the [Gno v1.8.1 toolchain](https://github.com/gnolang/gno/releases/tag/v1.8.1). The frontend has no runtime package dependencies. The built pages are checked into `docs/`. To change the UI, edit `web/`, then rebuild with the pinned version of esbuild. The comparison, network and replay modules in `docs/` are source files. See [browser tests](tests/browser/README.md) for the optional Playwright suite.
 
 ```sh
+npm ci --ignore-scripts
+npm run build
 npm test
 npm start
 # Open http://localhost:4173
@@ -80,4 +91,4 @@ For local signing, use the `dev` chain and a development key. Local commitments 
 
 **한국어 안내** · 체험하기에서 수정 취소, 수정 성공, 조회 불가를 선택해 결과를 비교하세요. 파일 검증에서 해시를 직접 입력하면 네트워크 조회 없이 확인할 수 있습니다. 선택과 비밀값은 실제 공개 시점까지 공유하지 마세요. 투표 준비에서 Onyx 활성화 여부를 조회할 수 있습니다.
 
-RC Local UI is a subset of Pretendard 1.3.9, bundled under the [SIL Open Font License](docs/ui-license.txt). No fonts are loaded from third-party servers.
+The page prefers installed Ubuntu fonts. [Ubuntu derivative RevealCheck](docs/ubuntu-license.txt) is a self-hosted Latin subset of Ubuntu with weights 400–700, distributed under the Ubuntu Font Licence 1.0. Browsers that signal data saving or a 2G connection use local fonts only. The offline file uses local fonts for every language.

@@ -11,6 +11,9 @@ jobs:
       - name: Compare files and validate public records
         run: |
           node --version
+          npm ci --ignore-scripts
+          npm run build
+          git diff --exit-code -- docs
           npm test
       - name: Test the realm with Gno v1.8.1
         run: |

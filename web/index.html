@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<!-- RevealCheck · independent design informed by ORF.at via insane-design -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="@@POLICY@@">
+<meta name="description" content="Compare sealed vote backups with a public commitment in your browser. Find the file that matches before revealing on Gno.land.">
+<meta name="theme-color" content="#16406b">
+<link rel="icon" href="@@ICON@@">
+<title>RevealCheck · Sealed ballot verifier</title>
+<style>@@STYLE@@</style>
+@@BOOT@@
+</head>
+<body>
+<header>
+  <div class="bar container">
+    <a class="brand" href="./"><svg aria-hidden="true" width="38" height="38" viewBox="0 0 40 40" fill="none" stroke-width="4"><path stroke="#bdddff" d="M3 6h21M3 15h14"/><path stroke="white" d="M4 23l10 10L36 9"/></svg>RevealCheck</a>
+    <div class="tools">
+      <button id="help">Guide</button>
+      <a href="https://github.com/Jonas-Augustinus-Linus/revealcheck" target="_blank" rel="noopener noreferrer" aria-label="GitHub" class="github">GitHub <span aria-hidden="true">↗</span></a>
+      <label class="languages">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/></svg>
+        <select id="lang" aria-label="Language" disabled>
+          <option value="en" lang="en">English</option><option value="fr" lang="fr">Français</option><option value="de" lang="de">Deutsch</option><option value="es" lang="es">Español</option><option value="ko" lang="ko">한국어</option>
+        </select>
+      </label>
+    </div>
+  </div>
+  <div class="sections"><nav class="container" id="tabs" aria-label="Tools">
+    <a href="?view=demo">Demo</a><a href="?view=verify">Verify files</a><a href="?view=new">New ballot</a><a href="?view=replay">Gno replay</a>
+  </nav></div>
+</header>
+<main class="container">
+<div id="warning" role="status"></div>
+<section class="intro" aria-labelledby="headline">
+  <div class="title">
+    <div id="kicker">Gno.land · Sealed ballots</div>
+    <h1 id="headline" tabindex="-1">Which backup matches?</h1>
+    <p id="subhead">You changed your vote. Find the right file before you reveal it.</p>
+  </div>
+  <div id="actions">
+    <button class="primary" id="use" disabled>Verify my files →</button>
+    <button id="watch" disabled>Watch demo</button>
+  </div>
+</section>
+<div id="panel">
+  <p class="loading" role="status">Preparing the local verifier…</p>
+  <noscript>JavaScript is required for local file checks. Keep all backups private.</noscript>
+  <a class="link" href="revealcheck-offline.html" download>Download the offline verifier</a>
+</div>
+<footer><span id="privacy">Files stay on your device</span><a class="link" href="revealcheck-offline.html" id="offline" download>Offline version</a><button id="explain" class="link">How it works</button></footer>
+</main>
+<dialog id="dialog" aria-labelledby="dialogTitle"><div id="content"></div></dialog>
+@@INLINE@@
+</body>
+</html>
