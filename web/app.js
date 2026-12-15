@@ -190,7 +190,7 @@ function show(next,savedBoard) {
   document.title='RevealCheck · '+t('sealedBallotVerifier')
   $('lang').setAttribute('aria-label',t('language'))
   $('use').disabled=$('watch').disabled=false
-  if(!offline)$('seal').href='seal.html?lang='+(language==='ko'?'ko':'en')
+  if(!offline && $('seal'))$('seal').href='seal.html?lang='+(language==='ko'?'ko':'en')
   $('offline').hidden=$('watch').hidden=offline
   $('offline').innerHTML=icon('down',16)+t('offlineDownload')
   $('tabs').setAttribute('aria-label', t('tools'))

@@ -21,11 +21,22 @@ A reviewer can check whether a file, recipient and amount match the terms commit
 
 **안건 만들기**에서 Local · dev를 선택하면 Portleaf 개발용 영수증과 대조할 수 있다. 이미 만들어진 영수증에서 문서와 조건을 재확인하는 기능이다. 해당 영수증의 원래 결제나 이전 투표를 소급 인증하지 않는다.
 
+## 모의 매입과 소각
+
+**준비금** 탭은 발급 체험과 별개로 작동한다. 기본값으로 **준비금 정산**을 누른다. 10개 중 6개를 사용한 상황이다. 1개당 1 GNOT를 받았다고 가정하면 사용분 6 GNOT에서 운영비 4 GNOT를 빼고 2 GNOT가 남는다. 그중 25%인 0.5 GNOT를 적립한다. 문서 대금과 아직 쓰지 않은 발급권은 계산에서 뺀다.
+
+1. B팀의 1 LEAF를 0.25 GNOT에 매입한다. 금고에 1개가 들어오고 준비금은 0.25 GNOT 남는다. 전체 잔량은 4개 그대로다.
+2. 금고에서 1개를 소각한다. 전체 잔량이 3개가 된다. 매입 후 소각한 물량으로 준비금을 다시 쌓을 수 없다.
+3. **한 단계 취소**를 세 번 누르면 매입 전 설정으로 돌아간다. **처음부터**는 입력값까지 초기화한다. 다른 탭을 열면 모의 거래 내역은 사라진다.
+
+단가와 적립률은 시연용 가정이다. 자산을 보내거나 시장에서 주문을 내지 않는다. 실제 체인의 거래는 이 화면에서 취소할 수 없다.
+
 ## What runs where
 
 | Surface | Behavior |
 |---|---|
 | Practice | A local simulation with three teams and an advisory tally. Refreshing resets it. Export a ps1 text record and document, then compare in a different browser. No wallet or network. |
+| Reserve | An offline calculator uses 1 GNOT per consumed credit, reserves a quarter of positive proceeds after costs, and rounds down to micro-GNOT. Repurchases use only this budget. A separate treasury burn reduces supply. Undo and reset operate in memory. All amounts are hypothetical. |
 | New request | Hash a document locally, choose a Gno owner, issuer and recipient, amount and deadline. Generates a random 128-bit request ID and unsigned instructions for dev or Onyx. The browser never signs. |
 | Local file | Read a single ps1 text record or a Portleaf dev receipt JSON. An optional second Portleaf receipt can provide comparison terms for a dev Seal. Payment is always unverified. |
 | Read chain | Send only public owner and ID to the chosen network, then read the poll number on the same network. Requires both realms to be active. Two Onyx providers must agree. Mainnet has one provider. The UI drops live results within a minute. RPC replies are observations, not consensus proofs. |
@@ -62,10 +73,19 @@ npm run build
 npm test
 (cd realm && gno fmt -diff . && gno lint . && gno test -v .)
 sh scripts/check-seal.sh
+(cd simulation && gno fmt -diff . && gno lint . && gno test -v .)
 npm start
 ```
 
 The test script assembles a temporary workspace so Gno resolves both local modules and the pinned libraries together. `TestSeal` exercises the credit transfer, real RevealCheck calls and one-time burn with simulated wallet contexts. No funded key is required. Browser tests use Playwright and Chrome as in [the browser guide](tests/browser/README.md). Run `node --test tests/browser/seal.cjs` with that environment.
+
+### Optional end-to-end test
+
+With the matching `gnokey` and `gnodev` on PATH, run `node scripts/local-seal-smoke.mjs`. Allow about three minutes. The script creates a temporary home, two disposable accounts and a loopback-only dev node. It uses a temporary copy of Seal with a disposable initial holder and a dev-only fixture from `simulation/local-reserve.gno.txt`. The fixture is outside the Seal module. The original realm source is unchanged.
+
+The test transfers two credits, opens a poll and request, commits, reveals, verifies rejection of changed terms and duplicate issuance, and checks the recorded receipt. A second scenario uses that single review and zero costs. A pretend budget of 250000 micro-GNOT covers one transfer to the treasury. Supply goes from 10 to 9 on issue, stays at 9 on purchase, and falls to 8 on retirement. No purchase funds change hands. The script stops the node and removes its temporary home on exit. No existing wallet or public RPC is needed.
+
+### Read-only inspection
 
 To inspect both modules on an isolated development node from this checkout, start the following command with an empty temporary key directory. Use Ctrl+C to stop the server. This is a read-only exercise and does not supply the initial holder's signing key.
 

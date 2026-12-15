@@ -30,6 +30,10 @@ jobs:
           "$RUNNER_TEMP/gno" test -v .
           cd "$GITHUB_WORKSPACE"
           PATH="$RUNNER_TEMP:$PATH" sh scripts/check-seal.sh
+          cd simulation
+          "$RUNNER_TEMP/gno" fmt -diff .
+          "$RUNNER_TEMP/gno" lint .
+          "$RUNNER_TEMP/gno" test -v .
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 6

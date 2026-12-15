@@ -1,3 +1,4 @@
+import {reserve} from './reserve.js'
 import {address, REALM, sha, toHex} from '../docs/core.js'
 import {SEAL_REALM, digest, receiptLine, parseReceipt, hashFile, microGnot, gnot, matches, canIssue, validId} from '../docs/seal-core.js'
 import {readPoll, readReceipt} from '../docs/seal-network.js'
@@ -26,7 +27,8 @@ const sample = {
 const tabs = {
   demo:t('발급 체험','Try a review'),
   create:t('안건 만들기','New request'),
-  verify:t('기록 검증','Verify record')
+  verify:t('기록 검증','Verify record'),
+  reserve:t('준비금','Reserve')
 }
 let page = 0, timer
 const lang = t('ko','en')
@@ -49,7 +51,12 @@ function show(tab) {
   $('body').replaceChildren()
   if(tab==='demo') practice(page)
   else if(tab==='create') create(page)
-  else verify(page)
+  else if(tab==='reserve') {
+    heading(t('LEAF 준비금은 어떻게 쌓이나요?','How does the reserve grow?'),
+      t('발급 체험과 별개인 모의 계산입니다. 실제 거래는 없으며 탭을 나가면 초기화돼요.',
+        'An independent simulation. No funds change hands. Leaving this tab resets the example.'))
+    reserve($,t,notice)
+  } else verify(page)
 }
 function heading(title, sub) {
   $('head').innerHTML=`<h1>${title}</h1><p>${sub}</p>`
@@ -73,7 +80,7 @@ function draw(hash) {
   })
   return `<svg class="bars" aria-hidden="true" viewBox="0 0 ${x} 26" preserveAspectRatio="none">${bars.join('')}</svg>`
 }
-const addressField=(id,title)=>`<label>${title}<input id="${id}" autocomplete="off" placeholder="g1…" maxlength="40" spellcheck="false"></label>`
+const addressField=(id,title)=>`<label>${title}<input id="${id}" autocomplete="off" placeholder="g1…" spellcheck="false"></label>`
 const priceField=`<label>${t('요청 금액','Requested amount')} · GNOT<input id="price" inputmode="decimal" autocomplete="off" placeholder="3.5"></label>`
 const fileField=(id,label,accept='')=>`<label>${label}<input type="file" id="${id}" accept="${accept}"></label>`
 const amountLabel = t('수취 주소','Recipient')
@@ -156,12 +163,14 @@ async function practice(session) {
     $('final').setAttribute('aria-pressed',final)
     $('preview').textContent=final?sampleText:draftText
     const match=matches(sample,final?sample.fileHash:draftHash,$('payee').value,$('price').value)
-    $('issue').disabled=issued || !match
+    const expired=now()>=sample.expires
+    $('issue').disabled=issued || expired || !match
     $('downloads').hidden=!issued
     if(issued) {
       $('issue').textContent=t('발급 완료 · 중복 차감 없음','Issued · Cannot charge twice')
       notice('match',t('연습 기록을 발급했어요','Practice record issued'),t('1 LEAF 소진 · 결제 미확인','1 LEAF used · Payment unverified'),'ok')
-    } else if(match) notice('match',t('문서와 조건이 일치해요','File and terms match'),t('발급하면 연습 잔액이 3 LEAF로 바뀝니다.','Issuing will leave 3 LEAF in the team balance.'),'ok')
+    } else if(expired) notice('match',t('연습 기한이 지났어요. 체험을 초기화하세요.','Practice expired. Restart the demo.'),'','error')
+    else if(match) notice('match',t('문서와 조건이 일치해요','File and terms match'),t('발급하면 연습 잔액이 3 LEAF로 바뀝니다.','Issuing will leave 3 LEAF in the team balance.'),'ok')
     else notice('match',final?t('수취 주소 또는 금액이 달라요','Payment terms differ'):t('검토한 문서와 달라요','Different document'),
       t('발급이 중단됐어요. LEAF는 차감되지 않았습니다.','Issuance blocked. No LEAF spent.'),'error')
     for (const id of ['draft','final','payee','price','restore']) $(id).disabled=issued
@@ -176,8 +185,9 @@ async function practice(session) {
   }
   $('issue').onclick=()=>{
     update()
-    if($('issue').disabled)return
-    sample.issuedAt=now()
+    const issuedAt=now()
+    if($('issue').disabled || issuedAt>=sample.expires)return update()
+    sample.issuedAt=issuedAt
     update()
   }
   $('saveRecord').onclick=async()=>save('Seal-practice.txt',await receiptLine(sample))
@@ -277,8 +287,8 @@ function create(session) {
       const title='PL '+r.digest
       const out=$('instructions')
       out.innerHTML=`<h2>1 · RevealCheck</h2>
-        <p>${t('아래 제목으로 새 투표를 만드세요. 예시 투표·공개 시간은 각 300초입니다.',
-          'Create a poll with this title. For example, use 300 seconds each for voting and reveal.')}</p>
+        <p>${t('아래 제목으로 새 투표를 만드세요. 투표와 공개에 각각 최소 60초가 필요합니다. 두 단계 모두 발급 기한 전에 끝나도록 설정하세요.',
+          'Create a poll with this title. Allow at least 60 seconds each for voting and reveal. Both must end before the issue deadline.')}</p>
         <pre id="pollTitle">${title}</pre>
         <button id="copy">${t('제목 복사','Copy title')}</button>
         <small>${r.chain} · ${REALM}</small>
@@ -333,7 +343,7 @@ function verify(session) {
       </div>
       <div id="chainBox" class="stack" hidden>
         ${networkField(false)}${addressField('owner',ownerLabel)}
-        <label>${t('요청 ID','Request ID')}<input id="requestId" autocomplete="off" spellcheck="false" maxlength="32" placeholder="32 hex"></label>
+        <label>${t('요청 ID','Request ID')}<input id="requestId" autocomplete="off" spellcheck="false" placeholder="32 hex"></label>
         <small>${t('조회 시 공개 요청자 주소, 요청 ID, 투표 번호를 선택한 네트워크의 노드에 보냅니다. 계약이 활성화돼 있어야 합니다.',
           'A read sends the public owner, request ID and poll number to the selected network. Both realms must be live.')}</small>
         <button id="read" class="primary">${t('공개 기록 조회','Read public record')}</button>
@@ -469,7 +479,7 @@ amount  ${r.amount}</pre>`
       loadedAt=now()
       vote=poll
       const phase={voting:t('투표 중','Voting'), reveal:t('공개 중','Reveal'),closed:t('종료','Closed')}[poll.phase]
-      notice('info',chain+' · #'+height+' · '+providers+' RPC',
+      notice('info',chain+' · Seal #'+height+' · '+t('투표','Poll')+' #'+poll.height+' · '+providers+' RPC',
         phase+' · '+t('찬성 ','Yes ')+poll.yes+' · '+t('반대 ','No ')+poll.no+
           ' · '+t('미공개 ','Unrevealed ')+(poll.sealed-poll.yes-poll.no)+
           (r.issuedAt===0 && r.expires<=loadedAt ? t(' · 발급 기한 만료',' · Expired') : ''))
