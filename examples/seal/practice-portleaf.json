@@ -1,0 +1,24 @@
+{
+  "network": "dev",
+  "realm": "gno.land/r/demo/portleaf/v1",
+  "invoice": {
+    "id": 8,
+    "status": "paid",
+    "recipient": "g1f4v282mwyhu29afke4vq5r2xzcm6z3ftnugcnv",
+    "ugnot": "3500000",
+    "created": 1797379200,
+    "file": "0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f",
+    "revision": 2,
+    "sha256": "422ed79c79e04e8015de22fae73b8ee53fc3249f967e23371ead4cf3d3f4206c",
+    "payer": "g1jg8mtutu9khhfwc4nxmuhcpftf0pajdhfvsqf5",
+    "height": 12,
+    "cancelled": 0,
+    "expires": 1797984000,
+    "paid": 1797379230,
+    "reference": "719a0e66bd0e7be238fccacef08dce54abb56b3330edf2c2a8b685b7d33d02dd"
+  },
+  "height": 12,
+  "hex": "abababababababababababababababababababababababababababababababab",
+  "hash": "q6urq6urq6urq6urq6urq6urq6urq6urq6urq6urq6s=",
+  "time": "2026-12-16T00:00:30.000Z"
+}

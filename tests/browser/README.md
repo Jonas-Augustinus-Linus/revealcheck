@@ -6,7 +6,7 @@ Use Node 22+ from the repository root. Run `npm ci` and `npm run build` if the b
 tools=$(mktemp -d)
 npm install --prefix "$tools" --no-save playwright@1.58.2
 "$tools/node_modules/.bin/playwright" install chromium
-NODE_PATH="$tools/node_modules" node --test tests/browser/flows.cjs tests/browser/languages.cjs tests/browser/practice.cjs tests/browser/networks.cjs tests/browser/partners.cjs
+NODE_PATH="$tools/node_modules" node --test tests/browser/flows.cjs tests/browser/languages.cjs tests/browser/practice.cjs tests/browser/networks.cjs tests/browser/partners.cjs tests/browser/seal.cjs
 ```
 
 With Chrome already installed, skip the Chromium installation and add `BROWSER_CHANNEL=chrome` before `NODE_PATH`.

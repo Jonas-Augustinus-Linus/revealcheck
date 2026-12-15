@@ -10,6 +10,12 @@ RevealCheck compares each backup with the accepted public commitment. When the s
 
 ![The local verifier comparing two backup files](examples/preview.png)
 
+## Portleaf Seal
+
+[Open the local practice page](docs/seal.html) · [한국어 안내 및 protocol guide](PORTLEAF.md)
+
+Compare a reviewed document with the recipient and amount on a Portleaf dev receipt. A separate Gno realm binds the terms to a RevealCheck poll and consumes one demo LEAF for a completed review. File checks are free. This feature does not confirm payments. The local simulation runs without a wallet or public deployment.
+
 ## Try it without a wallet
 
 1. Switch between **Update cancelled**, **Vote updated** and **Record unavailable** on the Demo tab. These are simulations.

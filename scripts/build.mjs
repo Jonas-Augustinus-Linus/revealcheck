@@ -99,6 +99,7 @@ async function page(offline) {
     "form-action 'none'", "base-uri 'none'", "object-src 'none'"
   ]
   const parts = {
+    SEAL: offline ? '' : '<a id="seal" class="link" href="seal.html?lang=en">Portleaf Seal ↗</a>',
     POLICY: policy.join('; '),
     ICON: icon,
     STYLE: style,
@@ -112,6 +113,25 @@ async function page(offline) {
   })
 }
 
+// A separate, portable page keeps Seal out of the verifier's startup bundle.
+async function sealPage() {
+  const {outputFiles} = await build({
+    ...options, absWorkingDir: root, entryPoints: ['web/seal.js'],
+    bundle: true, write: false, format: 'iife', target: 'es2020',
+    supported: {'inline-script': false}
+  })
+  const js = outputFiles[0].text.trim()
+  const style = (await transform(read('web/seal.css'), {...options, loader: 'css'})).code.trim()
+  if (/<\/style/i.test(style) || /<\/script/i.test(js)) throw Error('Unsafe inline content')
+  const policy = [
+    "default-src 'none'", "script-src " + cspHash(js), "style-src " + cspHash(style),
+    "img-src data:", "form-action 'none'", "base-uri 'none'",
+    "connect-src https://onyx.rpc.onbloc.xyz https://rpc.onyx.testnets.gno.land https://rpc.gno.land"
+  ].join('; ')
+  const parts = {ICON:icon, JS:js, STYLE:style, POLICY:policy}
+  return read('web/seal.html').replace(/@@([A-Z]+)@@/g, (_, key) => parts[key])
+}
+assets['seal.html'] = await sealPage()
 assets['index.html'] = await page(false)
 assets['revealcheck-offline.html'] = await page(true)
 for (const [name, source] of Object.entries(assets)) {

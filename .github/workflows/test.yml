@@ -28,6 +28,8 @@ jobs:
           "$RUNNER_TEMP/gno" fmt -diff .
           "$RUNNER_TEMP/gno" lint .
           "$RUNNER_TEMP/gno" test -v .
+          cd "$GITHUB_WORKSPACE"
+          PATH="$RUNNER_TEMP:$PATH" sh scripts/check-seal.sh
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 6
@@ -37,4 +39,4 @@ jobs:
         run: |
           tools="$(mktemp -d)"
           npm install --prefix "$tools" --no-save --ignore-scripts playwright@1.58.2
-          NODE_PATH="$tools/node_modules" BROWSER_CHANNEL=chrome node --test tests/browser/{flows,languages,practice,networks,partners}.cjs
+          NODE_PATH="$tools/node_modules" BROWSER_CHANNEL=chrome node --test tests/browser/{flows,languages,practice,networks,partners,seal}.cjs
