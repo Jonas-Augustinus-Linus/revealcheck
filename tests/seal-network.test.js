@@ -108,3 +108,19 @@ test('v1 polls require the exact title, counts and opening window',async()=>{
   }
   await assert.rejects(readPoll(chain,7,digest,mock(poll,{second:voting})))
 })
+
+test('funding proof agrees on height, digest, charge state and exact issue time',async()=>{
+  const {readFunding}=await import('../docs/seal-network.js')
+  const r={chain,owner,id,digest,issuedAt:0}
+  const log=[]
+  const line='pf1|'+digest+'|reserved|0'
+  assert.equal(await readFunding(r,199,mock(line,{log})),'reserved')
+  assert.ok(log.filter(u=>u.pathname==='/abci_query').every(u=>u.searchParams.get('height')==='199'))
+  for (const bad of [line+'|',line.replace(digest,'a'.repeat(64)),line.replace('reserved','sponsored'),line.replace('|0','|4')]) {
+    await assert.rejects(()=>readFunding(r,200,mock(bad)))
+  }
+  for(const h of [0,180,201])await assert.rejects(()=>readFunding(r,h,mock(line)))
+  const used='pf1|'+digest+'|sponsored|123'
+  assert.equal(await readFunding({...r,issuedAt:123},200,mock(used)),'sponsored')
+  await assert.rejects(()=>readFunding({...r,issuedAt:123},200,mock(used.replace('sponsored','refunded'))))
+})

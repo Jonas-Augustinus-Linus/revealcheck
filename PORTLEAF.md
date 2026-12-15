@@ -21,6 +21,10 @@ A reviewer can check whether a file, recipient and amount match the terms commit
 
 **안건 만들기**에서 Local · dev를 선택하면 Portleaf 개발용 영수증과 대조할 수 있다. 이미 만들어진 영수증에서 문서와 조건을 재확인하는 기능이다. 해당 영수증의 원래 결제나 이전 투표를 소급 인증하지 않는다.
 
+## 주최자가 발급비를 내는 경우
+
+**발급 체험**에서 **B팀이 1 LEAF 후원**을 누른다. B팀의 사용 가능 잔액은 3개에서 2개가 되고, 한 개는 이 안건에만 쓸 수 있다. 전체 수량은 10개다. 최종본으로 발급하면 후원분 1개만 소진된다. A팀 잔액은 4개 그대로다. 다시 초기화한 뒤 후원하고 **미발급 만료 체험 → B팀으로 1 LEAF 회수**를 실행하면 B팀의 잔액이 복구된다. 발급이 끝난 기록은 회수 대상에서 빠진다.
+
 ## 모의 매입과 소각
 
 **준비금** 탭은 발급 체험과 별개로 작동한다. 기본값으로 **준비금 정산**을 누른다. 10개 중 6개를 사용한 상황이다. 1개당 1 GNOT를 받았다고 가정하면 사용분 6 GNOT에서 운영비 4 GNOT를 빼고 2 GNOT가 남는다. 그중 25%인 0.5 GNOT를 적립한다. 문서 대금과 아직 쓰지 않은 발급권은 계산에서 뺀다.
@@ -29,6 +33,8 @@ A reviewer can check whether a file, recipient and amount match the terms commit
 2. 금고에서 1개를 소각한다. 전체 잔량이 3개가 된다. 매입 후 소각한 물량으로 준비금을 다시 쌓을 수 없다.
 3. **한 단계 취소**를 세 번 누르면 매입 전 설정으로 돌아간다. **처음부터**는 입력값까지 초기화한다. 다른 탭을 열면 모의 거래 내역은 사라진다.
 
+검토자 보수를 1 GNOT로 설정하면 준비금은 0.25 GNOT로 줄어든다. 보관 모드에서는 신규 매입이 중단되고 이미 매입한 물량만 별도로 소각할 수 있다.
+
 단가와 적립률은 시연용 가정이다. 자산을 보내거나 시장에서 주문을 내지 않는다. 실제 체인의 거래는 이 화면에서 취소할 수 없다.
 
 ## What runs where
@@ -36,7 +42,7 @@ A reviewer can check whether a file, recipient and amount match the terms commit
 | Surface | Behavior |
 |---|---|
 | Practice | A local simulation with three teams and an advisory tally. Refreshing resets it. Export a ps1 text record and document, then compare in a different browser. No wallet or network. |
-| Reserve | An offline calculator uses 1 GNOT per consumed credit, reserves a quarter of positive proceeds after costs, and rounds down to micro-GNOT. Repurchases use only this budget. A separate treasury burn reduces supply. Undo and reset operate in memory. All amounts are hypothetical. |
+| Reserve | An offline calculator uses 1 GNOT per consumed credit, reserves a quarter of positive proceeds after operating costs and reviewer compensation, and rounds down to micro-GNOT. Repurchases use only this budget. A separate treasury burn reduces supply. Undo and reset operate in memory. All amounts are hypothetical. |
 | New request | Hash a document locally, choose a Gno owner, issuer and recipient, amount and deadline. Generates a random 128-bit request ID and unsigned instructions for dev or Onyx. The browser never signs. |
 | Local file | Read a single ps1 text record or a Portleaf dev receipt JSON. An optional second Portleaf receipt can provide comparison terms for a dev Seal. Payment is always unverified. |
 | Read chain | Send only public owner and ID to the chosen network, then read the poll number on the same network. Requires both realms to be active. Two Onyx providers must agree. Mainnet has one provider. The UI drops live results within a minute. RPC replies are observations, not consensus proofs. |
@@ -51,8 +57,13 @@ This source does not imply a public deployment. The two module paths in `realm/g
 1. The GRC20 private ledger starts with 10 indivisible demo units held by the namespace address. `Transfer(to, amount)` accepts a positive integer and a different valid wallet. No public mint, approvals, exchange registration, market value, buybacks or settlement. This is a deliberately restricted GRC20-backed credit ledger, not a general-purpose exchange token.
 2. Create a RevealCheck poll named `PL <digest>` with the exact generated lowercase digest. Each voting and reveal period is 60–604800 seconds. The issue deadline must be after both windows.
 3. While voting is open, the request owner calls `Open(id, issuer, fileHash, payee, amount, expires, poll)`. ID is 32 lowercase hex digits. Amount is a positive integer in ugnot. Deadline is Unix seconds. Chain, modules, owner, ID and declared terms are committed to the title. The poll ID is assigned after title generation, then pinned by Open. Another owner cannot preempt that request.
-4. Use ordinary RevealCheck Commit and Reveal. The issuer can call `Issue(owner, id, fileHash, payee, amount)` only on a closed poll with at least one disclosed vote, matching terms, a remaining credit and an unexpired request. A no vote still counts as a review. A successful call burns one unit and records the issue time atomically. Never attach coins. Network gas and storage costs are separate.
-5. Use `:receipt/OWNER/ID` to recover the record after a lost response. `:balance/ADDRESS` returns a decimal balance. Replaying issuance cannot burn again for that owner and ID. A new ID is a new request.
+4. Optionally, the owner calls `Sponsor(id, digest)` after Open with at most 30 days left. Exactly one credit moves into escrow. It cannot be reassigned or withdrawn early. The issuer needs no LEAF balance on this path. After expiry the owner can call `Reclaim(id)` if the request was never issued. No one can send directly to escrow.
+5. Use ordinary RevealCheck Commit and Reveal. The issuer can call `Issue(owner, id, fileHash, payee, amount)` only on a closed poll with at least one disclosed vote, matching terms, a reserved or personally held credit and an unexpired request. A no vote still counts as a review. A successful call burns one unit and records the issue time atomically. Never attach coins. Network gas and storage costs are separate.
+6. Use `:receipt/OWNER/ID` to recover the record after a lost response. `:balance/ADDRESS` returns a decimal balance. Replaying issuance cannot burn again for that owner and ID. A new ID is a new request.
+
+7. Read `:funding/OWNER/ID` at the receipt height for `pf1|digest|status|issuedAt`. The statuses are issuer, reserved, sponsored (consumed), and refunded. Downloaded ps1 files omit funding state. Read `:usage` for `pu1|issuerPaid|sponsoredUsed|currentlyReserved|refunded`, in whole credits. The initial supply is fixed at 10. There is no replenishment in this version.
+
+[Signer review](DEPLOY-SEAL.md) · [설계 리서치](LEAF-research-KO.md)
 
 The hash uses UTF-8 with literal pipe separators, canonical decimal integers and lowercase hexadecimal SHA-256. The file hash covers exact bytes, including line endings.
 
@@ -83,7 +94,7 @@ The test script assembles a temporary workspace so Gno resolves both local modul
 
 With the matching `gnokey` and `gnodev` on PATH, run `node scripts/local-seal-smoke.mjs`. Allow about three minutes. The script creates a temporary home, two disposable accounts and a loopback-only dev node. It uses a temporary copy of Seal with a disposable initial holder and a dev-only fixture from `simulation/local-reserve.gno.txt`. The fixture is outside the Seal module. The original realm source is unchanged.
 
-The test transfers two credits, opens a poll and request, commits, reveals, verifies rejection of changed terms and duplicate issuance, and checks the recorded receipt. A second scenario uses that single review and zero costs. A pretend budget of 250000 micro-GNOT covers one transfer to the treasury. Supply goes from 10 to 9 on issue, stays at 9 on purchase, and falls to 8 on retirement. No purchase funds change hands. The script stops the node and removes its temporary home on exit. No existing wallet or public RPC is needed.
+The test transfers one credit, opens a poll and request, reserves a second credit from the owner, checks that early reclaim fails, commits, reveals, verifies rejection of changed terms and duplicate issuance, and checks the recorded receipt. A second scenario uses that single review and zero costs. A pretend budget of 250000 micro-GNOT covers one transfer to the treasury. Supply goes from 10 to 9 on issue, stays at 9 on purchase, and falls to 8 on retirement. No purchase funds change hands. The script stops the node and removes its temporary home on exit. No existing wallet or public RPC is needed.
 
 ### Read-only inspection
 

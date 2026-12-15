@@ -12,9 +12,9 @@ RevealCheck compares each backup with the accepted public commitment. When the s
 
 ## Portleaf Seal
 
-[Open the local practice page](docs/seal.html) · [한국어 안내 및 protocol guide](PORTLEAF.md)
+[Web demo](https://odung-sol.github.io/portleaf-seal/) · [한국어 안내 및 protocol guide](PORTLEAF.md) · [설계 리서치](LEAF-research-KO.md) · [Signer review](DEPLOY-SEAL.md)
 
-Compare a reviewed document with the recipient and amount on a Portleaf dev receipt. A separate Gno realm binds the terms to a RevealCheck poll and consumes one demo LEAF for a completed review. File checks are free. This feature does not confirm payments. The local simulation runs without a wallet or public deployment. Open the Reserve tab to try a hypothetical buyback and treasury burn, then undo each step.
+Compare a reviewed document with the recipient and amount on a Portleaf dev receipt. A separate Gno realm binds the terms to a RevealCheck poll and consumes one demo LEAF for a completed review. An owner can sponsor that credit and reclaim it on unissued expiry. There are ten non-replenishing demo credits. File checks are free. This feature does not confirm payments. The local simulation runs without a wallet or public deployment. Open the Reserve tab to try a hypothetical buyback and treasury burn, then undo each step.
 
 ## Try it without a wallet
 

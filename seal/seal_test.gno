@@ -38,7 +38,7 @@ func reject(t *testing.T, msg string, f func()) {
 
 func TestSeal(cur realm, t *testing.T) {
 	as(initialHolder, 0)
-	if GetDecimals() != 0 || GetSymbol() != "LEAF" || TotalSupply() != 10 || BalanceOf(initialHolder) != 10 {
+	if escrow != chain.PackageAddress(sealRealm) || GetDecimals() != 0 || GetSymbol() != "LEAF" || TotalSupply() != 10 || BalanceOf(initialHolder) != 10 {
 		t.Fatal("initial supply")
 	}
 	Transfer(cross(cur), issuer, 4)
@@ -52,7 +52,7 @@ func TestSeal(cur realm, t *testing.T) {
 	reject(t, "request already exists", func() { open(initialHolder, requestID, issuer, file, payee, amount, expires, poll+1) })
 	path := "receipt/" + initialHolder.String() + "/" + requestID
 	prefix := "ps1|onyx-1|" + sealRealm + "|" + voteRealm + "|" + initialHolder.String() + "|" + requestID + "|" + issuer.String() + "|" + file + "|" + payee.String() + "|ugnot|3500000|1800000400|" + strconv.Itoa(poll) + "|" + digest + "|"
-	if Render(path) != prefix+"0" {
+	if Render(path) != prefix+"0" || Render("funding/"+initialHolder.String()+"/"+requestID) != "pf1|"+digest+"|issuer|0" {
 		t.Fatal(Render(path))
 	}
 
@@ -76,6 +76,10 @@ func TestSeal(cur realm, t *testing.T) {
 	if Render(path) != prefix+"1800000120" || BalanceOf(issuer) != 3 || TotalSupply() != 9 {
 		t.Fatal("atomic burn and receipt")
 	}
+	if Render("usage") != "pu1|1|0|0|0" || Render("funding/"+initialHolder.String()+"/"+requestID) != "pf1|"+digest+"|issuer|1800000120" {
+		t.Fatal("issuer payment accounting")
+	}
+	reject(t, "already funded or issued", func() { sponsor(initialHolder, requestID, digest) })
 }
 
 func TestUnopenedAndExpired(cur realm, t *testing.T) {
@@ -180,4 +184,145 @@ func TestMalformedPoll(t *testing.T) {
 		r.checkPoll(title+"2 sealed · 1 yes · 0 no"+strings.Replace(window, "08:02:00", "08:01:05", 1), "closed")
 	})
 	reject(t, "poll binding mismatch", func() { r.checkPoll("Poll not found", "voting") })
+}
+
+// Make and bind a real RevealCheck poll. The request owner is also the voter.
+func openSponsoredFixture(cur realm, r *review) {
+	as(r.owner, 0)
+	r.digest = r.hash()
+	r.poll = revealcheck.Create(cross(cur), "PL "+r.digest, 60, 60)
+	Open(cross(cur), r.id, r.issuer, r.fileHash, r.payee, r.amount, r.expires, r.poll)
+}
+
+// Gno's tests share the initialized ledger. Check exact deltas so each
+// sponsorship case also runs in isolation under -run.
+func usageBaseline() func(int64, int64, int64) string {
+	consumed := sponsored
+	returned := refunded
+	direct := supply - TotalSupply() - consumed
+	return func(burned, held, released int64) string {
+		return "pu1|" + strconv.FormatInt(direct, 10) + "|" + strconv.FormatInt(consumed+burned, 10) + "|" + strconv.FormatInt(held, 10) + "|" + strconv.FormatInt(returned+released, 10)
+	}
+}
+
+func TestSponsoredIssue(cur realm, t *testing.T) {
+	usage := usageBaseline()
+	oldSupply, oldBalance := TotalSupply(), BalanceOf(initialHolder)
+	r := review{owner: initialHolder, id: strings.Repeat("f", 32), issuer: payee, fileHash: file, payee: issuer, amount: amount, expires: expires}
+	openSponsoredFixture(cur, &r)
+	keyPath := key(r.owner, r.id)
+	path := "funding/" + keyPath
+	before := Render("receipt/" + keyPath)
+	if Render(path) != "pf1|"+r.digest+"|issuer|0" || Render("usage") != usage(0, 0, 0) {
+		t.Fatal("new requests must default to issuer charging")
+	}
+	reject(t, "request mismatch", func() { sponsor(r.issuer, r.id, r.digest) })
+	reject(t, "request mismatch", func() { sponsor(r.owner, r.id, file) })
+	testing.SetContext(testing.Context{OriginCaller: r.owner, CurrentRealm: testing.NewUserRealm(r.owner), ChainID: "gnoland-1", Height: 300, Time: time.Unix(start, 0)})
+	reject(t, "request mismatch", func() { sponsor(r.owner, r.id, r.digest) })
+	as(r.owner, 0)
+	reject(t, "request mismatch", func() { sponsor(r.owner, requestID, r.digest) })
+	Sponsor(cross(cur), r.id, r.digest)
+	reject(t, "already funded or issued", func() { sponsor(r.owner, r.id, r.digest) })
+	reject(t, "request still active", func() { reclaim(r.owner, r.id) })
+	reject(t, "no reservation", func() { reclaim(r.issuer, r.id) })
+	reject(t, "issuer required", func() { issue(r.owner, r.owner, r.id, file, r.payee, amount) })
+	reject(t, "wrong poll phase", func() { issue(r.issuer, r.owner, r.id, file, r.payee, amount) })
+	if Render(path) != "pf1|"+r.digest+"|reserved|0" || Render("receipt/"+keyPath) != before ||
+		Render("usage") != usage(0, 1, 0) || BalanceOf(r.owner) != oldBalance-1 || BalanceOf(escrow) != 1 || TotalSupply() != oldSupply {
+		t.Fatal("reservation must hold exactly one credit")
+	}
+
+	salt := strings.Repeat("b", 64)
+	h := sha256.Sum256([]byte("revealcheck/v1|onyx-1|" + voteRealm + "|" + strconv.Itoa(r.poll) + "|" + r.owner.String() + "|yes|" + salt))
+	revealcheck.Commit(cross(cur), r.poll, 0, hex.EncodeToString(h[:]))
+	as(r.owner, 60)
+	revealcheck.Reveal(cross(cur), r.poll, "yes", salt)
+	as(r.issuer, 120)
+	reject(t, "terms mismatch", func() { issue(r.issuer, r.owner, r.id, digest, r.payee, amount) })
+	if BalanceOf(r.issuer) != 0 || BalanceOf(escrow) != 1 {
+		t.Fatal("issuer needs no credits and mismatch cannot consume reservation")
+	}
+	Issue(cross(cur), r.owner, r.id, file, r.payee, amount)
+	reject(t, "already issued", func() { issue(r.issuer, r.owner, r.id, file, r.payee, amount) })
+	as(r.owner, 400)
+	reject(t, "no reservation", func() { reclaim(r.owner, r.id) })
+	if Render(path) != "pf1|"+r.digest+"|sponsored|1800000120" ||
+		Render("usage") != usage(1, 0, 0) || BalanceOf(escrow) != 0 || BalanceOf(r.owner) != oldBalance-1 || BalanceOf(r.issuer) != 0 || TotalSupply() != oldSupply-1 {
+		t.Fatal("sponsored issue must burn once from escrow")
+	}
+}
+
+func TestReservationIsolation(cur realm, t *testing.T) {
+	usage := usageBaseline()
+	oldSupply := TotalSupply()
+	as(initialHolder, 0)
+	Transfer(cross(cur), issuer, 2)
+	aBalance, bBalance := BalanceOf(initialHolder), BalanceOf(issuer)
+	a := review{owner: initialHolder, id: strings.Repeat("1", 32), issuer: payee, fileHash: file, payee: issuer, amount: amount, expires: expires}
+	b := a
+	b.owner = issuer
+	openSponsoredFixture(cur, &a)
+	Sponsor(cross(cur), a.id, a.digest)
+	openSponsoredFixture(cur, &b)
+	reject(t, "request mismatch", func() { sponsor(b.owner, b.id, a.digest) })
+	reject(t, "no reservation", func() { reclaim(b.owner, b.id) })
+	reject(t, "insufficient LEAF", func() { issue(b.issuer, b.owner, b.id, file, b.payee, amount) })
+	Sponsor(cross(cur), b.id, b.digest)
+	as(a.owner, 120)
+	reject(t, "invalid or empty tally", func() { issue(a.issuer, a.owner, a.id, file, a.payee, amount) })
+	if Render("usage") != usage(0, 2, 0) || BalanceOf(escrow) != 2 {
+		t.Fatal("empty poll or unrelated issue consumed a credit")
+	}
+	as(a.owner, 400)
+	reject(t, "request expired", func() { issue(a.issuer, a.owner, a.id, file, a.payee, amount) })
+	reject(t, "no reservation", func() { reclaim(a.issuer, a.id) })
+	Reclaim(cross(cur), a.id)
+	reject(t, "no reservation", func() { reclaim(a.owner, a.id) })
+	reject(t, "already funded or issued", func() { sponsor(a.owner, a.id, a.digest) })
+	if Render("funding/"+key(a.owner, a.id)) != "pf1|"+a.digest+"|refunded|0" ||
+		Render("funding/"+key(b.owner, b.id)) != "pf1|"+b.digest+"|reserved|0" ||
+		Render("usage") != usage(0, 1, 1) || BalanceOf(a.owner) != aBalance ||
+		BalanceOf(b.owner) != bBalance-1 || TotalSupply() != oldSupply {
+		t.Fatal("refund crossed owner namespaces")
+	}
+	as(b.owner, 401)
+	Reclaim(cross(cur), b.id)
+	if Render("usage") != usage(0, 0, 2) || BalanceOf(b.owner) != bBalance || BalanceOf(escrow) != 0 {
+		t.Fatal("remaining reservation was not returned to its owner")
+	}
+}
+
+func TestReservationLimits(cur realm, t *testing.T) {
+	usage := usageBaseline()
+	oldBalance := BalanceOf(initialHolder)
+	r := review{owner: initialHolder, id: strings.Repeat("2", 32), issuer: issuer, fileHash: file, payee: payee, amount: amount, expires: start + maxReservation + 1}
+	openSponsoredFixture(cur, &r)
+	if Render("funding/"+key(payee, r.id)) != "missing" || Render("funding/"+key(r.owner, "bad")) != "missing" || Render("usage/extra") != "missing" {
+		t.Fatal("invalid lookup")
+	}
+	reject(t, "invalid transfer", func() { transfer(r.owner, escrow, 1) })
+	reject(t, "outside sponsorship window", func() { sponsor(r.owner, r.id, r.digest) })
+	as(r.owner, 1)
+	Sponsor(cross(cur), r.id, r.digest)
+	reject(t, "invalid transfer", func() { transfer(escrow, r.issuer, 1) })
+	if BalanceOf(escrow) != 1 || BalanceOf(r.owner) != oldBalance-1 {
+		t.Fatal("30-day boundary must permit exactly one reservation")
+	}
+
+	other := r
+	other.owner = payee
+	other.expires = expires
+	openSponsoredFixture(cur, &other)
+	reject(t, "insufficient LEAF", func() { sponsor(other.owner, other.id, other.digest) })
+	as(other.owner, 400)
+	reject(t, "outside sponsorship window", func() { sponsor(other.owner, other.id, other.digest) })
+	if Render("usage") != usage(0, 1, 0) {
+		t.Fatal("bad sponsor altered balances")
+	}
+	as(r.owner, maxReservation+1)
+	Reclaim(cross(cur), r.id)
+	if BalanceOf(r.owner) != oldBalance || Render("usage") != usage(0, 0, 1) {
+		t.Fatal("30-day refund")
+	}
 }

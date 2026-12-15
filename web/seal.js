@@ -1,7 +1,7 @@
 import {reserve} from './reserve.js'
 import {address, REALM, sha, toHex} from '../docs/core.js'
 import {SEAL_REALM, digest, receiptLine, parseReceipt, hashFile, microGnot, gnot, matches, canIssue, validId} from '../docs/seal-core.js'
-import {readPoll, readReceipt} from '../docs/seal-network.js'
+import {readPoll, readReceipt, readFunding} from '../docs/seal-network.js'
 import {parsePortleaf, fingerprint} from '../docs/portleaf.js'
 
 const $ = id => document.getElementById(id)
@@ -30,14 +30,16 @@ const tabs = {
   verify:t('기록 검증','Verify record'),
   reserve:t('준비금','Reserve')
 }
-let page = 0, timer
+let page = 0, timer, sponsored=false, elapsed=false, refunded=false
 const lang = t('ko','en')
 document.documentElement.lang = lang
-$('home').href = (location.protocol==='file:'?'index.html':'./')+'?lang='+lang
+const standalone=!location.pathname.endsWith('/seal.html') && location.protocol!=='file:'
+$('home').href=(standalone?'https://jonas-augustinus-linus.github.io/revealcheck/':
+  location.protocol==='file:'?'index.html':'./')+'?lang='+lang
 $('language').textContent = t('EN','한국어')
 $('menu').innerHTML = Object.entries(tabs).map(([key,title])=>`<button data-tab="${key}">${title}</button>`).join('')
 $('foot').innerHTML = `<span>${t('파일은 기기에서만 처리합니다. 결제나 서명을 실행하지 않습니다.','Files stay on this device. No payments or signatures.')}</span>
-<a target="_blank" rel="noopener noreferrer" href="https://github.com/Jonas-Augustinus-Linus/revealcheck">RevealCheck · GitHub ↗</a>`
+<a target="_blank" rel="noopener noreferrer" href="https://github.com/Jonas-Augustinus-Linus/revealcheck/tree/feat/portleaf-seal">RevealCheck · GitHub ↗</a>`
 function show(tab) {
   page++
   clearTimeout(timer)
@@ -127,6 +129,7 @@ async function practice(session) {
     <div class="stack">${ticket(sample,t('모의 투표 종료','Simulated · Closed'))}
     <div class="card">
       <div class="between"><h3>${t('팀 A · 연습 잔액','Team A · Practice balance')}</h3><b id="balance"></b></div>
+      <div class="between"><h3>${t('팀 B · 요청자','Team B · Owner')}</h3><b id="ownerBalance"></b></div>
       <small id="supply"></small>
       <details><summary>${t('발급권 배분과 투표 결과','Allocation and vote')}</summary>
       <p>${t('주최자가 10 LEAF를 A·B·C팀에 4·3·3개씩 배정했어요. 1건 발급 시 1개가 소진돼요.',
@@ -146,6 +149,15 @@ async function practice(session) {
         <button class="text" id="restore">${t('원래 조건으로 복원','Restore original terms')}</button>
       </details>
       <div id="match" role="status"></div>
+      <div class="sponsor">
+        <div class="between"><strong id="payerLabel"></strong><span class="tag">${t('연습용','Practice')}</span></div>
+        <small id="fundState" role="status"></small>
+        <div class="actions">
+          <button id="sponsor">${t('B팀이 1 LEAF 후원','Reserve 1 LEAF from B')}</button>
+          <button id="expire" hidden>${t('미발급 만료 체험','Simulate expiry')}</button>
+          <button id="reclaim" hidden>${t('B팀으로 1 LEAF 회수','Return 1 LEAF to B')}</button>
+        </div>
+      </div>
       <button id="issue" class="primary" disabled>${t('검토 기록 발급 · 1 LEAF','Issue review · 1 LEAF')}</button>
       <div class="actions" id="downloads" hidden><button id="saveRecord">${t('기록 저장','Save record')}</button>
         <button id="saveFile">${t('최종본 저장','Save document')}</button></div>
@@ -157,20 +169,32 @@ async function practice(session) {
   let final=false
   function update() {
     const issued=sample.issuedAt>0
-    $('balance').textContent=(issued?3:4)+' LEAF'
+    $('balance').textContent=(issued && !sponsored?3:4)+' LEAF'
+    $('ownerBalance').textContent=(sponsored && !refunded?2:3)+' LEAF'
     $('supply').textContent=t('연습 잔량 ','Demo supply ')+(issued?9:10)+' / 10 LEAF'
     $('draft').setAttribute('aria-pressed',!final)
     $('final').setAttribute('aria-pressed',final)
     $('preview').textContent=final?sampleText:draftText
     const match=matches(sample,final?sample.fileHash:draftHash,$('payee').value,$('price').value)
-    const expired=now()>=sample.expires
+    const expired=elapsed || now()>=sample.expires
+    $('sponsor').hidden=sponsored || issued || expired
+    $('expire').hidden=!sponsored || issued || expired
+    $('reclaim').hidden=!sponsored || issued || !expired || refunded
+    $('payerLabel').textContent=refunded?t('후원금 회수 완료','Credit returned'):
+      sponsored?t('요청자 후원 · B팀','Sponsored by team B'):t('발급자 부담 · A팀','Issuer pays · Team A')
+    $('fundState').textContent=refunded?t('미사용분이 B팀에 돌아갔어요. 소각된 수량은 0개예요.','The unused credit is back with B. No burn.'):
+      sponsored?(issued?t('B팀의 후원분 1개를 썼어요. A팀에서는 차감하지 않았어요.','One sponsored credit used. No charge to A.'):
+        expired?t('발급 기한이 지나 후원분을 회수할 수 있어요.','Expired. The owner can reclaim the reserved credit.'):
+          t('이 안건에 1개를 맡겼어요. 발급 시 소진되고 미발급 만료 시 회수할 수 있어요.','One credit locked to this request. Issue to consume or reclaim after expiry.')):
+        issued?t('A팀에서 1개를 썼어요.','One team A credit used.'):
+        t('B팀이 이 안건의 발급 비용을 대신 낼 수 있어요. 후원은 투표에 영향을 주지 않아요.','B can cover this request. Sponsorship has no voting power.')
     $('issue').disabled=issued || expired || !match
     $('downloads').hidden=!issued
     if(issued) {
       $('issue').textContent=t('발급 완료 · 중복 차감 없음','Issued · Cannot charge twice')
       notice('match',t('연습 기록을 발급했어요','Practice record issued'),t('1 LEAF 소진 · 결제 미확인','1 LEAF used · Payment unverified'),'ok')
     } else if(expired) notice('match',t('연습 기한이 지났어요. 체험을 초기화하세요.','Practice expired. Restart the demo.'),'','error')
-    else if(match) notice('match',t('문서와 조건이 일치해요','File and terms match'),t('발급하면 연습 잔액이 3 LEAF로 바뀝니다.','Issuing will leave 3 LEAF in the team balance.'),'ok')
+    else if(match) notice('match',t('문서와 조건이 일치해요','File and terms match'),sponsored?t('후원분에서만 1 LEAF를 씁니다.','Only the reserved LEAF will be spent.'):t('발급 시 A팀에서 1 LEAF를 씁니다.','Issue with 1 LEAF from A.'),'ok')
     else notice('match',final?t('수취 주소 또는 금액이 달라요','Payment terms differ'):t('검토한 문서와 달라요','Different document'),
       t('발급이 중단됐어요. LEAF는 차감되지 않았습니다.','Issuance blocked. No LEAF spent.'),'error')
     for (const id of ['draft','final','payee','price','restore']) $(id).disabled=issued
@@ -183,6 +207,18 @@ async function practice(session) {
     $('price').value=gnot(sample.amount)
     update()
   }
+  $('sponsor').onclick=()=>{
+    if(!sponsored && !sample.issuedAt && now()<sample.expires)sponsored=true
+    update()
+  }
+  $('expire').onclick=()=>{
+    if(sponsored && !sample.issuedAt)elapsed=true
+    update()
+  }
+  $('reclaim').onclick=()=>{
+    if(sponsored && !sample.issuedAt && (elapsed || now()>=sample.expires))refunded=true
+    update()
+  }
   $('issue').onclick=()=>{
     update()
     const issuedAt=now()
@@ -193,6 +229,7 @@ async function practice(session) {
   $('saveRecord').onclick=async()=>save('Seal-practice.txt',await receiptLine(sample))
   $('saveFile').onclick=()=>save('handbook-v2.txt',sampleText)
   $('restart').onclick=()=>{
+    sponsored=elapsed=refunded=false
     sample.issuedAt=0
     sample.expires=now()+86400
     show('demo')
@@ -305,11 +342,22 @@ amount  ${r.amount}
 expires ${r.expires}
 poll    &lt;${t('투표 번호','poll number')}&gt;</pre>
         <small>${t('amount는 ugnot 단위입니다. 자금을 첨부하지 마세요.','Amount is in ugnot. Do not attach funds.')}</small>
+        <details><summary>${t('선택 · 요청자가 1 LEAF 후원하기','Optional · Sponsor a review')}</summary>
+        <p>${t('Open 후 요청자만 이 안건에 1개를 맡길 수 있어요. 남은 기한이 30일 이내여야 합니다. 발급 전에는 돌려받을 수 없고, 기한이 지났을 때 미발급이면 회수할 수 있어요.',
+          'After Open, only the owner can reserve one credit with at most 30 days left. It stays locked until issue or expiry. Reclaim only if expired and unissued.')}</p>
+        <pre id="sponsorArgs">Sponsor
+id      ${r.id}
+digest  ${r.digest}</pre>
+        <small>${t('미발급 만료 후 요청자만 호출','Owner only, after expiry without issue')}</small>
+        <pre>Reclaim
+id      ${r.id}</pre></details>
         <button id="saveDraft">${t('등록 정보 저장','Save instructions')}</button>
         <p>${t('공개 후에는 요청자 주소와 요청 ID로 기록을 조회하세요.','Look up the record using the owner address and request ID.')}</p>`
       out.hidden=false
       $('saveDraft').onclick=()=>save('Seal-'+r.id+'-draft.txt',
-        [r.chain, 'owner '+r.owner, REALM, title, SEAL_REALM, $('openArgs').textContent].join('\n'))
+        [r.chain, 'owner '+r.owner, REALM, title, SEAL_REALM, $('openArgs').textContent,
+          'Optional owner sponsorship after Open, with at most 30 days left', $('sponsorArgs').textContent,
+          'Only if unissued after expiry: Reclaim '+r.id].join('\n'))
       $('copy').onclick=async()=>{
         try {
           await navigator.clipboard.writeText(title)
@@ -391,10 +439,10 @@ function verify(session) {
     if(bill) {
       $('result').innerHTML='<small>Portleaf dev #'+bill.invoiceId+' · ref</small><code>'+bill.reference+'</code>'
     }
-    if(!vote || now()-loadedAt>=60 || !canIssue(record,vote,now()))return
+    if(!vote || record.funding==='refunded' || now()-loadedAt>=60 || !canIssue(record,vote,now()))return
     const r=record
     $('result').innerHTML=`<h3>${t('발급자용 초안 · 서명 전','Unsigned issuer instructions')}</h3>
-      <small>${t('지정된 발급자만 1 LEAF를 사용해 Issue를 호출할 수 있습니다. 투표는 참고 의견입니다.','Only the designated issuer can call Issue with one LEAF. The vote is advisory.')}</small>
+      <small>${r.funding==='reserved'?t('지정된 발급자가 Issue를 호출하면 후원분 1개만 소진돼요.','Only the designated issuer can issue. One sponsored credit will be used.'):t('지정된 발급자가 본인 잔액에서 1 LEAF를 사용합니다.','The designated issuer uses one of their own credits.')}</small>
       <pre>${r.chain}
 ${SEAL_REALM}
 Issue
@@ -473,7 +521,8 @@ amount  ${r.amount}</pre>`
       const {line,height,providers}=await readReceipt(chain,owner,id)
       const r=await parseReceipt(line,chain,owner,id)
       if(!current(rev))return
-      const poll=await readPoll(chain,r.poll,r.digest)
+      const [poll,funding]=await Promise.all([readPoll(chain,r.poll,r.digest),readFunding(r,height)])
+      r.funding=funding
       if(!current(rev))return
       if(r.issuedAt && (poll.phase!=='closed'||!poll.yes&&!poll.no))throw Error()
       loadedAt=now()
@@ -484,6 +533,17 @@ amount  ${r.amount}</pre>`
           ' · '+t('미공개 ','Unrevealed ')+(poll.sealed-poll.yes-poll.no)+
           (r.issuedAt===0 && r.expires<=loadedAt ? t(' · 발급 기한 만료',' · Expired') : ''))
       render(r,r.issuedAt?t('발급됨','Issued'):t('미발급','Not issued'))
+      const summary=document.createElement('div')
+      summary.className='notice'
+      summary.id='funding'
+      const expired=r.expires<=loadedAt
+      summary.textContent={
+        issuer:r.issuedAt?t('발급자 부담 · 1 LEAF 소진','Issuer paid · 1 LEAF used'):t('후원 없음 · 발급자 부담','No sponsor · Issuer pays'),
+        reserved:expired?t('미발급 만료 · 요청자가 Reclaim으로 1 LEAF 회수 가능','Expired · Owner can reclaim 1 LEAF'):t('요청자 후원 · 1 LEAF 보관 중','Owner sponsored · 1 LEAF reserved'),
+        sponsored:t('요청자 후원 · 1 LEAF 소진','Owner sponsored · 1 LEAF used'),
+        refunded:t('미발급 만료 · 후원분 회수 완료','Expired · Reserved credit returned')
+      }[funding]+' · '+t('투표 결과는 승인이나 결제를 뜻하지 않아요.','Votes indicate neither approval nor payment.')
+      $('ref').append(summary)
       const btn=document.createElement('button')
       btn.textContent=t('기록 저장','Save record')
       btn.onclick=()=>save('Seal-'+id+'.txt',line)

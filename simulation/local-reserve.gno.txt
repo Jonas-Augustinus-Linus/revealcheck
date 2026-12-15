@@ -4,6 +4,9 @@ package portleaf
 
 import "chain/runtime"
 
+// Use a distinct synthetic address, never the production sponsorship escrow.
+const demoTreasury = address("g1f4v282mwyhu29afke4vq5r2xzcm6z3ftnugcnv")
+
 var demoSpent, demoHeld, demoBurned int64
 
 func DemoSell(cur realm, quote int64) {
@@ -17,7 +20,7 @@ func DemoSell(cur realm, quote int64) {
 	if quote <= 0 || quote > used*1000000/4-demoSpent {
 		panic("outside demo reserve")
 	}
-	transfer(seller, cur.Address(), 1)
+	transfer(seller, demoTreasury, 1)
 	demoHeld++
 	demoSpent += quote
 }
@@ -26,7 +29,7 @@ func DemoBurn(cur realm) {
 	if runtime.ChainID() != "dev" || wallet(cur) != initialHolder || demoHeld < 1 {
 		panic("no demo burn")
 	}
-	if err := ledger.Burn(cur.Address(), 1); err != nil {
+	if err := ledger.Burn(demoTreasury, 1); err != nil {
 		panic(err)
 	}
 	demoHeld--

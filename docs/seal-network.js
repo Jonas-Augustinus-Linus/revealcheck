@@ -8,12 +8,13 @@ function check(value) {
   if (!value) throw Error('Unconfirmed Seal record')
 }
 
-async function render(chain, path, read) {
+async function render(chain, path, read, at) {
   const peers=endpoints(chain).map(rpc=>rpcReader(read,rpc,7000))
   const status=await Promise.all(peers.map(get=>get('/status')))
   const tips=status.map(s=>freshHeight(s,chain))
-  const height=Math.min(...tips)
-  check(Math.max(...tips)-height<=2)
+  const tip=Math.min(...tips)
+  const height=at ?? tip
+  check(Math.max(...tips)-tip<=2 && Number.isSafeInteger(height) && height>0 && height<=tip && tip-height<=12)
 
   const key=toHex(new TextEncoder().encode(path))
   const query='/abci_query?path=%22vm%2Fqrender%22&data=0x'+key+'&height='+height
@@ -72,4 +73,14 @@ export async function readPoll(chain,poll,expectedDigest,read=fetch) {
   const duration=timestamp(times[2])-timestamp(times[1])
   check(duration>=60000 && duration<=604800000)
   return {phase,yes,no,sealed,height,providers}
+}
+
+// Read at the receipt height, so pending sponsorship and later issue cannot mix.
+export async function readFunding(r,height,read=fetch) {
+  check(address(r.owner) && validId(r.id) && hex(r.digest) && Number.isSafeInteger(height))
+  const {line}=await render(r.chain,SEAL_REALM+':funding/'+r.owner+'/'+r.id,read,height)
+  const [prefix,digest,status,issuedAt,...rest]=line.split('|')
+  check(!rest.length && prefix==='pf1' && digest===r.digest && issuedAt===String(r.issuedAt))
+  check((r.issuedAt?['issuer','sponsored']:['issuer','reserved','refunded']).includes(status))
+  return status
 }
