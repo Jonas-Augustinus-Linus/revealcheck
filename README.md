@@ -92,7 +92,7 @@ Use an Onyx test wallet. No coins should be attached to calls. Network fees and 
 
 ## Reproduce locally
 
-Use Node 22+, Python 3 and the [Gno v1.8.1 toolchain](https://github.com/gnolang/gno/releases/tag/v1.8.1). The frontend has no runtime package dependencies. The built pages are checked into `docs/`. To change the UI, edit `web/`, then rebuild with the pinned version of esbuild. The comparison, network, partner and replay modules in `docs/` are source files. See [browser tests](tests/browser/README.md) for the Playwright suite.
+Use Node 22+, Python 3 and the [Gno v1.9.0 toolchain](https://github.com/gnolang/gno/releases/tag/v1.9.0). With its release binaries, set `GNOROOT` to the gnolang/gno source at the v1.9.0 tag. The frontend has no runtime package dependencies. The built pages are checked into `docs/`. To change the UI, edit `web/`, then rebuild with the pinned version of esbuild. The comparison, network, partner and replay modules in `docs/` are source files. See [browser tests](tests/browser/README.md) for the Playwright suite.
 
 ```sh
 npm ci --ignore-scripts
