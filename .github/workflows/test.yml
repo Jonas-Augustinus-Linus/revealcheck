@@ -15,11 +15,8 @@ jobs:
           npm run build
           git diff --exit-code -- docs
           npm test
-      # A copy of setup-gno until it is published. Then use
-      # Jonas-Augustinus-Linus/setup-gno@<full commit SHA> # v1.x.y, pinned like
-      # actions/checkout above, and delete .github/actions/setup-gno.
       - name: Install Gno v1.9.0, the release mainnet runs
-        uses: ./.github/actions/setup-gno
+        uses: Jonas-Augustinus-Linus/setup-gno@27bb246d029506b3684056944c10c7b42b533c2c # v1.0.0
         with:
           version: v1.9.0
       - name: Test the realm with Gno v1.9.0
