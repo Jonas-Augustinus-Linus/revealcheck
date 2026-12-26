@@ -15,15 +15,15 @@ jobs:
           npm run build
           git diff --exit-code -- docs
           npm test
-      - name: Install Gno v1.9.0, the release mainnet runs
+      - name: Install Gno v1.10.0, the release mainnet runs
         uses: Jonas-Augustinus-Linus/setup-gno@27bb246d029506b3684056944c10c7b42b533c2c # v1.0.0
         with:
-          version: v1.9.0
-      - name: Test the realm with Gno v1.9.0
+          version: v1.10.0
+      - name: Test the realm with Gno v1.10.0
         working-directory: realm
         run: |
-          # gno_linux_amd64 v1.9.0: a release whose files were replaced fails here
-          echo "2831aae2dfb147ea5b11d444f216cbc460b2c9fdabac8a53a8663eadb5aea10c  $(command -v gno)" | sha256sum -c -
+          # gno_linux_amd64 v1.10.0: a release whose files were replaced fails here
+          echo "c6afa715fa13a46530715b2c355393ad2020ddd448e95e6cd28c24aad874b873  $(command -v gno)" | sha256sum -c -
           gno fmt -diff .
           gno lint .
           gno test -v .
